@@ -36,6 +36,13 @@ void wb_input_init(void);
  * queue as Android input events. */
 void wb_input_poll(void);
 
+/* ---------------------------------------------------------- wb_gltrace.c */
+/* [debug] gl_trace: around each eglSwapBuffers (wb_gl.c), and the UI
+ * thread's check for a GL call stuck on the GPU. */
+void wb_gltrace_before_swap(void);
+void wb_gltrace_after_swap(uint32_t frame);
+void wb_gltrace_poll(void);
+
 /* ---------------------------------------------------------- wb_obb.c */
 /* Setup step: each OBB (a FAT image) extracted into its folder, once. */
 void wb_setup_obb(RtSetupCtx *ctx);

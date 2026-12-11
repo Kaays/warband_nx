@@ -15,7 +15,10 @@
  *           program's shaders saved to gltrace/prog-N.txt. Slow to play.
  *
  * Both log at once (and write the log out) a draw whose indices reach past
- * the vertices its buffers hold, or with an absurd count. MIT. */
+ * the vertices its buffers hold (once per program), or with an absurd count.
+ * A call that never comes back (run 3: a glFinish after a draw, 100+ s) is
+ * reported from the UI thread (wb_gltrace_poll) once it has taken 3 s: the
+ * GL thread cannot report what it is stuck in. MIT. */
 #include <GLES2/gl2.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -36,6 +39,7 @@
 #define MAX_OBJ 4096               /* buffer, shader and program ids tracked */
 #define MAX_ATTRIBS 16
 #define REPORTS 32                 /* immediate reports, at most */
+#define STUCK_NS 3000000000ull     /* the UI thread reports a call this old */
 
 enum { OP_ELEMENTS = 1, OP_ARRAYS, OP_CLEAR, OP_MIPMAP };
 
@@ -66,6 +70,7 @@ typedef struct {
   int attr_known;
   uint32_t attr_mask; /* the locations the program reads */
   int dumped;
+  int overrun_told; /* "reaching past the vertices" reported */
 } Prog;
 
 static int g_mode; /* 0 off, 1 frames, 2 draws */
@@ -73,6 +78,11 @@ static FrameLog g_log[2];
 static int g_cur;
 static uint64_t g_swap_t0;
 static int g_reports = REPORTS;
+/* What the GL thread is inside, for the UI thread: a call's start (draws
+ * mode), the swap's start; 0 when neither. */
+static volatile uint64_t g_busy_since, g_swap_since;
+static Op g_busy_op;
+static int g_stuck_told, g_swap_told;
 
 static GLuint g_array_buf, g_elem_buf, g_prog, g_fbo;
 static uint32_t g_buf_size[MAX_OBJ];
@@ -144,6 +154,25 @@ static void print_op(const char *tag, const Op *o) {
                 (unsigned)o->first, o->us ? "" : "\n");
   if (o->us)
     debugPrintf(" -- %u.%03u ms\n", (unsigned)(o->us / 1000), (unsigned)(o->us % 1000));
+}
+
+static void print_attribs(GLuint prog) {
+  if (!ok_id(prog))
+    return;
+  for (int i = 0; i < MAX_ATTRIBS; i++) {
+    Attrib *a = &g_attr[i];
+    if (!(g_progs[prog].attr_mask & (1u << i)))
+      continue;
+    if (!a->set)
+      debugPrintf("[gltrace]     attribute %d: never given a pointer\n", i);
+    else if (!a->buf)
+      debugPrintf("[gltrace]     attribute %d: client memory %p, %d x 0x%x, stride %d\n", i, (void *)a->off,
+                  (int)a->size, (unsigned)a->type, (int)a->stride);
+    else
+      debugPrintf("[gltrace]     attribute %d: buffer %u (%u bytes), offset %u, %d x 0x%x, stride %d\n", i,
+                  (unsigned)a->buf, ok_id(a->buf) ? (unsigned)g_buf_size[a->buf] : 0u, (unsigned)a->off,
+                  (int)a->size, (unsigned)a->type, (int)a->stride);
+  }
 }
 
 static void dump_frame(const FrameLog *l, const char *which) {
@@ -269,22 +298,31 @@ static void report(const char *why, const Op *o, void *from) {
 }
 
 static void check_draw(Op *o, void *from) {
-  if (o->count > 3000000u)
+  if (o->count > 3000000u) {
     report("a draw with an absurd count", o, from);
-  else if (o->maxidx != ~0u && o->verts != ~0u && o->maxidx >= o->verts)
+  } else if (o->maxidx != ~0u && o->verts != ~0u && o->maxidx >= o->verts && ok_id(o->prog) &&
+             !g_progs[o->prog].overrun_told && g_reports > 0) {
+    g_progs[o->prog].overrun_told = 1;
     report("a draw reaching past the vertices its buffers hold", o, from);
+    print_attribs(o->prog);
+    log_flush_ring();
+  }
 }
 
 /* draws mode: the call, then glFinish; slow ones are reported. */
 static uint64_t g_t0;
-static void timed_begin(void) {
-  if (g_mode == 2)
-    g_t0 = dcr_run_ns();
+static void timed_begin(const Op *o) {
+  if (g_mode != 2)
+    return;
+  g_busy_op = *o;
+  g_t0 = dcr_run_ns();
+  g_busy_since = g_t0;
 }
 static void timed_end(Op *o, void *from) {
   if (g_mode != 2)
     return;
   glFinish();
+  g_busy_since = 0;
   uint64_t ns = dcr_run_ns() - g_t0;
   uint64_t us = ns / 1000;
   o->us = us ? (uint32_t)(us > 0xFFFFFFFFu ? 0xFFFFFFFFu : us) : 1;
@@ -302,7 +340,7 @@ static void w_glDrawElements(GLenum mode, GLsizei count, GLenum type, const void
   o->maxidx = count > 0 ? max_index(count, type, idx) : 0;
   o->verts = verts_available();
   check_draw(o, __builtin_return_address(0));
-  timed_begin();
+  timed_begin(o);
   r_glDrawElements(mode, count, type, idx);
   timed_end(o, __builtin_return_address(0));
 }
@@ -315,7 +353,7 @@ static void w_glDrawArrays(GLenum mode, GLint first, GLsizei count) {
   o->maxidx = count > 0 ? (uint32_t)(first + count - 1) : 0;
   o->verts = verts_available();
   check_draw(o, __builtin_return_address(0));
-  timed_begin();
+  timed_begin(o);
   r_glDrawArrays(mode, first, count);
   timed_end(o, __builtin_return_address(0));
 }
@@ -323,7 +361,7 @@ static void w_glDrawArrays(GLenum mode, GLint first, GLsizei count) {
 static void w_glClear(GLbitfield m) {
   Op *o = new_op(OP_CLEAR);
   o->first = m;
-  timed_begin();
+  timed_begin(o);
   r_glClear(m);
   timed_end(o, __builtin_return_address(0));
 }
@@ -333,7 +371,7 @@ static void w_glGenerateMipmap(GLenum t) {
   GLint tex = 0;
   glGetIntegerv(GL_TEXTURE_BINDING_2D, &tex);
   o->first = (uint32_t)tex;
-  timed_begin();
+  timed_begin(o);
   r_glGenerateMipmap(t);
   timed_end(o, __builtin_return_address(0));
 }
@@ -448,18 +486,63 @@ uintptr_t port_gl_wrap(const char *name, uintptr_t real) {
   return 0;
 }
 
-void port_gl_before_swap(void) {
-  if (g_mode)
+/* wb_gl.c, around eglSwapBuffers. */
+void wb_gltrace_before_swap(void) {
+  if (g_mode) {
+    g_swap_told = 0;
     g_swap_t0 = dcr_run_ns();
+    g_swap_since = g_swap_t0;
+  }
 }
 
-void port_gl_after_swap(uint32_t frame) {
+void wb_gltrace_after_swap(uint32_t frame) {
   if (!g_mode)
     return;
+  g_swap_since = 0;
   uint64_t ns = dcr_run_ns() - g_swap_t0;
   if (ns > SLOW_SWAP_NS) {
-    debugPrintf("[gltrace] frame %u: the swap took %llu ms; what the GPU was given:\n", (unsigned)frame,
-                (unsigned long long)(ns / 1000000));
+    debugPrintf("[gltrace] frame %u: the swap took %llu ms%s\n", (unsigned)frame,
+                (unsigned long long)(ns / 1000000), g_swap_told ? " (listed above)" : "; what the GPU was given:");
+    if (!g_swap_told) {
+      dump_frame(&g_log[g_cur ^ 1], "previous");
+      dump_frame(&g_log[g_cur], "this");
+      FrameLog *l = &g_log[g_cur];
+      for (uint32_t i = 0; i < l->n; i++)
+        dump_prog(l->ops[i].prog);
+    }
+    log_flush_ring();
+  }
+  g_cur ^= 1;
+  g_log[g_cur].n = 0;
+  g_log[g_cur].dropped = 0;
+  g_log[g_cur].frame = frame + 1;
+}
+
+/* The UI thread, every pass: a GL call or swap stuck for 3 s is reported
+ * from here (the GL thread is waiting for the GPU, so what it was given
+ * stays put while it is read). */
+void wb_gltrace_poll(void) {
+  if (!g_mode)
+    return;
+  uint64_t now = dcr_run_ns();
+  uint64_t busy = g_busy_since, swap = g_swap_since;
+  if (busy && now > busy + STUCK_NS && !g_stuck_told) {
+    g_stuck_told = 1;
+    Op o = g_busy_op;
+    debugPrintf("[gltrace] the GL thread has waited %llu ms for the GPU to finish this call (frame %u):\n",
+                (unsigned long long)((now - busy) / 1000000), (unsigned)g_log[g_cur].frame);
+    print_op("  ", &o);
+    print_attribs(o.prog);
+    dump_prog(o.prog);
+    dump_frame(&g_log[g_cur], "this");
+    log_flush_ring();
+  } else if (!busy) {
+    g_stuck_told = 0;
+  }
+  if (swap && now > swap + STUCK_NS && !g_swap_told) {
+    g_swap_told = 1;
+    debugPrintf("[gltrace] the swap has waited %llu ms for the GPU (frame %u); what it was given:\n",
+                (unsigned long long)((now - swap) / 1000000), (unsigned)g_log[g_cur].frame);
     dump_frame(&g_log[g_cur ^ 1], "previous");
     dump_frame(&g_log[g_cur], "this");
     FrameLog *l = &g_log[g_cur];
@@ -467,8 +550,4 @@ void port_gl_after_swap(uint32_t frame) {
       dump_prog(l->ops[i].prog);
     log_flush_ring();
   }
-  g_cur ^= 1;
-  g_log[g_cur].n = 0;
-  g_log[g_cur].dropped = 0;
-  g_log[g_cur].frame = frame + 1;
 }

@@ -26,6 +26,7 @@
 #include "rt_window.h"
 #include "util.h"
 
+#include "dcr_boost.h"
 #include "wb.h"
 
 #define ACT "com/taleworlds/mbwarband/MBNativeActivity"
@@ -84,6 +85,9 @@ static jvalue f_screen_h(JObj *self, const JField *f) {
 static jvalue f_true(JObj *self, const JField *f) {
   (void)self;
   debugPrintf("[jni] %s read: true\n", f->name);
+  /* The main menu reads the licence: the start-up's load is over. */
+  if (!strcmp(f->name, "is_licensed"))
+    dcr_launch_ready();
   return jv_z(1);
 }
 

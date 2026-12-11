@@ -39,8 +39,9 @@ static const CfgOpt k_opts[] = {
                        "Rendering resolution: auto (1080 if docked when the game starts, 720 in\n"
                        "# handheld), 1080 or 720."),
     {"game", "language", "auto",
-     "The language the game starts in: auto (the console's: English or German),\n"
-     "# en, de or tr (Turkish).",
+     "The language Android reports to the game: auto (the console's: English or\n"
+     "# German), en, de or tr. The game itself does not follow it yet: choose the\n"
+     "# language in the game's own options.",
      CFG_CHOICE, LANG_CHOICES, &g_lang, 0, 0, 0, 0},
     {"game", "keep_obb_files", "true",
      "Keep the two OBB files after the first start has extracted them (to\n"

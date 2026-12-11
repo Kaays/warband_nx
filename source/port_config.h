@@ -47,4 +47,12 @@
  * eglSwapBuffers: that is where the CPU boost's frame ends. */
 #define RT_GL_SWAP_ENDS_FRAME 1
 
+/* The start-up boost (CPU 1785 MHz, GPU at its 76.8 MHz minimum) goes on past
+ * the first picture, through the logos and the long resource load, until the
+ * main menu (the game reads is_licensed there: dcr_launch_ready, wb_jni.c) or
+ * 90 s after the first picture. Hardware 2026-12-11: nothing ended it (no
+ * dcr_boost_first_picture / launch_tick), so the whole session ran with the
+ * GPU at 76.8 MHz -- the character screen's frames took up to 122 s. */
+#define RT_BOOST_LAUNCH_AFTER_PICTURE_MS 90000
+
 #endif /* PORT_CONFIG_H */
