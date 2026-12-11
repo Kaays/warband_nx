@@ -1,0 +1,84 @@
+/* wb_config.c -- config.ini for Warband (the runtime's INI engine, rt_cfg.c,
+ * reads and writes it; this is the table). MIT. */
+#include <string.h>
+#include <switch.h>
+
+#include "rt_cfg.h"
+#include "util.h"
+
+#include "wb.h"
+
+/* android_ndk.c: what AConfiguration tells the game (its language). */
+void dcr_config_locale(const char *lang, const char *country, int density);
+
+WbConfig g_wb_cfg = {.touch = 1, .obb_keep = 1, .lang = "en", .invert_y = 0};
+
+static int g_boost = 1;
+static int g_lang = 0; /* index into k_langs */
+
+/* The languages the game has folders for (languages/ in the patch OBB):
+ * English, German, Turkish. auto: the console's language when it is one of
+ * them, else English (the Switch has no Turkish: set it here). */
+#define LANG_CHOICES "auto,en,de,tr"
+static const char *const k_langs[] = {"auto", "en", "de", "tr"};
+
+static const char *system_lang(void) {
+  u64 code = 0;
+  SetLanguage l;
+  const char *r = "en";
+  if (R_FAILED(setInitialize()))
+    return r;
+  if (R_SUCCEEDED(setGetSystemLanguage(&code)) && R_SUCCEEDED(setMakeLanguage(code, &l)) && l == SetLanguage_DE)
+    r = "de";
+  setExit();
+  return r;
+}
+
+static const CfgOpt k_opts[] = {
+    CFG_ROW_RESOLUTION("auto",
+                       "Rendering resolution: auto (1080 if docked when the game starts, 720 in\n"
+                       "# handheld), 1080 or 720."),
+    {"game", "language", "auto",
+     "The language the game starts in: auto (the console's: English or German),\n"
+     "# en, de or tr (Turkish).",
+     CFG_CHOICE, LANG_CHOICES, &g_lang, 0, 0, 0, 0},
+    {"game", "keep_obb_files", "true",
+     "Keep the two OBB files after the first start has extracted them (to\n"
+     "# obb/main and obb/patch). false: each is emptied once extracted, which\n"
+     "# frees about 800 MB; copy them again only to extract them again.",
+     CFG_BOOL, NULL, &g_wb_cfg.obb_keep, 0, 0, 0, 0},
+    {"controls", "invert_y", "false",
+     "Invert the right stick's up/down.",
+     CFG_BOOL, NULL, &g_wb_cfg.invert_y, 0, 0, 0, 0},
+    {"controls", "touch_screen", "true",
+     "The touch screen works in handheld.",
+     CFG_BOOL, NULL, &g_wb_cfg.touch, 0, 0, 0, 0},
+    CFG_ROW_BOOST("CPU at 1785 MHz while the game loads (frames over 50 ms), normal otherwise.",
+                  &g_boost),
+    CFG_ROW_GL_SELFTEST(NULL),
+    CFG_ROW_BOOT_LOG("Show the start-up log on screen.", NULL),
+    CFG_ROW_LOG_JNI("Write every Java call the game makes to debug.log (slow; for bug reports).",
+                    NULL),
+};
+
+static void apply(void) {
+  int nl = (int)(sizeof k_langs / sizeof k_langs[0]);
+  g_wb_cfg.lang = g_lang <= 0 || g_lang >= nl ? system_lang() : k_langs[g_lang];
+  const char *country = !strcmp(g_wb_cfg.lang, "tr") ? "TR" : !strcmp(g_wb_cfg.lang, "de") ? "DE" : "US";
+  dcr_config_locale(g_wb_cfg.lang, country, 0);
+  debugPrintf("[config] resolution %s, language %s, keep OBBs %s, touch %s%s, boost %s\n",
+              rt_config_get("display", "resolution"), g_wb_cfg.lang, g_wb_cfg.obb_keep ? "yes" : "no",
+              g_wb_cfg.touch ? "on" : "off", g_wb_cfg.invert_y ? ", right stick inverted" : "",
+              g_boost ? "on" : "off");
+}
+
+static const CfgTable k_table = {
+    .opts = k_opts,
+    .nopts = CFG_COUNT(k_opts),
+    .migrate = NULL,
+    .nmigrate = 0,
+    .version = 1,
+    .apply = apply,
+};
+
+void dcr_config_load(void) { rt_config_load(&k_table); }

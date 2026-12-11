@@ -1,0 +1,51 @@
+/* wb.h -- Mount & Blade: Warband on android32: what the port's files share.
+ * MIT. */
+#ifndef WB_H
+#define WB_H
+
+#include <stdint.h>
+
+#include "dcr_setup.h"
+#include "port_config.h"
+#include "so_util.h"
+
+extern so_module g_wb_mod;   /* libMBExpMobile.so */
+extern so_module g_fmod_mod; /* libfmodex.so */
+
+/* ---------------------------------------------------------- config.ini */
+typedef struct {
+  int touch;          /* the touch screen reaches the game */
+  int obb_keep;       /* 0: after the OBBs are extracted, each is emptied */
+  const char *lang;   /* the game's language folder: en, de, tr... */
+  int invert_y;       /* right stick up/down inverted */
+} WbConfig;
+extern WbConfig g_wb_cfg;
+
+/* ---------------------------------------------------------- wb_main.c */
+/* The activity object (com/taleworlds/mbwarband/MBNativeActivity). */
+void *wb_activity(void);
+/* The game asked to leave (ANativeActivity_finish, android_main returned). */
+void wb_leave(const char *why);
+
+/* ---------------------------------------------------------- wb_input.c */
+/* The AInputQueue the activity hands the game (onInputQueueCreated). */
+void *wb_input_queue(void);
+void wb_input_init(void);
+/* On the UI (main) thread, once per pass: touch and controllers into the
+ * queue as Android input events. */
+void wb_input_poll(void);
+
+/* ---------------------------------------------------------- wb_obb.c */
+/* Setup step: each OBB (a FAT image) extracted into its folder, once. */
+void wb_setup_obb(RtSetupCtx *ctx);
+/* "/sdcard/Android/obb/<pkg>/main" or ".../patch": the mount point the game
+ * is told about (an Android path the runtime turns into the folder). */
+const char *wb_obb_mount_path(int patch);
+
+/* ---------------------------------------------------------- wb_fat.c */
+/* Every file of the FAT image `img` written under `dst` (made as needed),
+ * the bar moving p0..p1 by bytes. *bytes (when not NULL) gets the total
+ * written. 0 on success; -1 with the reason in the log. */
+int wb_fat_extract(const char *img, const char *dst, const char *what, int p0, int p1, uint64_t *bytes);
+
+#endif /* WB_H */

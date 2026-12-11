@@ -1,0 +1,226 @@
+/* wb_main.c -- Mount & Blade: Warband on android32: from the player's APK to
+ * the game's NativeActivity.
+ *
+ * port_load: the runtime has found the APK (by its package) in the game
+ *   folder. The setup unpacks lib/armeabi-v7a/libfmodex.so and
+ *   libMBExpMobile.so next to it (once; again only when the APK changes),
+ *   checks the game's library is the 1.071 Tegra build (its CRC, from the
+ *   setup's stamp), and extracts the two OBBs (FAT images) into obb/main and
+ *   obb/patch (wb_obb.c). Then FMOD Ex is mapped, then the game, which binds
+ *   its FMOD imports to it.
+ *
+ * port_run: what Android does for a NativeActivity. The ANativeActivity is
+ *   filled in (the VM, the activity object, its folders), the game's
+ *   ANativeActivity_onCreate (android_native_app_glue) starts android_main on
+ *   its own thread, and the lifecycle follows: onStart, onResume, the window
+ *   (libnx's default NWindow, which the runtime's EGL takes as the
+ *   ANativeWindow), the input queue (wb_input.c), focus. The game makes its
+ *   own EGL context on its thread and draws there.
+ *   The main thread stays Android's UI thread: HOME / sleep (onPause and
+ *   focus out, back on return), the touch screen and the controllers into
+ *   the input queue, and the main looper's callbacks.
+ * MIT.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <switch.h>
+#include <unistd.h>
+
+#include "dcr_path.h"
+#include "dcr_setup.h"
+#include "error.h"
+#include "jni.h"
+#include "port_config.h"
+#include "rt_applet.h"
+#include "rt_boot.h"
+#include "rt_window.h"
+#include "so_util.h"
+#include "util.h"
+
+#include "wb.h"
+
+so_module g_wb_mod;
+so_module g_fmod_mod;
+
+/* android_ndk.c: the main (UI) thread's looper, for its callbacks. */
+void dcr_looper_run_main(int timeout_ms);
+
+/* ---------------------------------------------------------------- setup */
+static const char *const k_libs[] = {WB_FMOD_LIB, WB_LIB};
+
+/* After the APK is closed: the OBBs, which return at once once extracted. */
+static const RtSetupStep k_steps[] = {
+    {"obb", RT_STEP_AFTER_ZIP, 150, 1000, wb_setup_obb},
+};
+
+const RtSetupPlan port_setup_plan = {
+    .libs = k_libs,
+    .nlibs = 2,
+    .apk_requirement = "Mount & Blade: Warband " WB_VERSION " (" PORT_PACKAGE ") for armeabi-v7a",
+    .libs_p0 = 0,
+    .libs_p1 = 150,
+    .steps = k_steps,
+    .nsteps = sizeof k_steps / sizeof k_steps[0],
+};
+
+const char *port_apk_help(void) {
+  return "Copy the APK of your own Mount & Blade: Warband " WB_VERSION " (NVIDIA Tegra build)\n"
+         "to /switch/" PORT_NAME "/ (any name), and its two OBB files, as they are,\n"
+         "to /switch/" PORT_NAME "/obb/:\n"
+         "  " WB_OBB_MAIN "\n"
+         "  " WB_OBB_PATCH;
+}
+
+static void load_module(so_module *mod, const char *lib) {
+  char path[DCR_PATH_MAX];
+  rt_root_path(path, sizeof path, lib);
+  if (so_load(mod, path, NULL, PORT_SO_REGION_BYTES) != 0)
+    fatal_error("Could not load %s.", path);
+  so_relocate(mod);
+  int missing = so_resolve(mod, NULL, 0, 1);
+  if (missing)
+    debugPrintf("[wb] %s: %d import(s) left unresolved\n", lib, missing);
+  so_fix_kuser_helpers(mod);
+  so_finalize(mod);
+  debugPrintf("[wb] %s mapped at %p\n", lib, mod->load_virtbase);
+}
+
+int port_load(const char *apk) {
+  dcr_setup_from_apk(apk);
+
+  unsigned long crc = 0, size = 0;
+  if (rt_setup_stamp_get(WB_LIB, &crc, &size) && (crc != WB_LIB_CRC32 || size != WB_LIB_SIZE))
+    fatal_error("This APK's %s is not the one from Warband %s (NVIDIA Tegra build)\n"
+                "(CRC %08lx, %lu bytes; this port needs %08lx, %lu bytes).\n\n%s",
+                WB_LIB, WB_VERSION, crc, size, WB_LIB_CRC32, WB_LIB_SIZE, port_apk_help());
+
+  load_module(&g_fmod_mod, WB_FMOD_LIB);
+  load_module(&g_wb_mod, WB_LIB);
+  return 0;
+}
+
+/* ---------------------------------------------------------------- activity
+ * <android/native_activity.h>, 32-bit. */
+typedef struct ANativeActivity ANativeActivity;
+typedef struct {
+  void (*onStart)(ANativeActivity *);
+  void (*onResume)(ANativeActivity *);
+  void *(*onSaveInstanceState)(ANativeActivity *, size_t *out_size);
+  void (*onPause)(ANativeActivity *);
+  void (*onStop)(ANativeActivity *);
+  void (*onDestroy)(ANativeActivity *);
+  void (*onWindowFocusChanged)(ANativeActivity *, int has_focus);
+  void (*onNativeWindowCreated)(ANativeActivity *, void *window);
+  void (*onNativeWindowResized)(ANativeActivity *, void *window);
+  void (*onNativeWindowRedrawNeeded)(ANativeActivity *, void *window);
+  void (*onNativeWindowDestroyed)(ANativeActivity *, void *window);
+  void (*onInputQueueCreated)(ANativeActivity *, void *queue);
+  void (*onInputQueueDestroyed)(ANativeActivity *, void *queue);
+  void (*onContentRectChanged)(ANativeActivity *, const void *rect);
+  void (*onConfigurationChanged)(ANativeActivity *);
+  void (*onLowMemory)(ANativeActivity *);
+} ANativeActivityCallbacks;
+
+struct ANativeActivity {
+  ANativeActivityCallbacks *callbacks;
+  void *vm;
+  void *env;
+  void *clazz;
+  const char *internalDataPath;
+  const char *externalDataPath;
+  int32_t sdkVersion;
+  void *instance;
+  void *assetManager;
+  const char *obbPath;
+};
+
+typedef void (*on_create_fn)(ANativeActivity *, void *saved, size_t saved_size);
+
+static ANativeActivityCallbacks g_cbs;
+static ANativeActivity g_act;
+static int g_asset_manager; /* any non-NULL AAssetManager*: the game only reads its configuration */
+static volatile int g_started;
+
+#define CB(name, ...)                                         \
+  do {                                                        \
+    if (g_cbs.name) {                                         \
+      debugPrintf("[wb] activity " #name "\n");               \
+      g_cbs.name(&g_act, ##__VA_ARGS__);                      \
+    }                                                         \
+  } while (0)
+
+/* HOME / sleep: as Android pauses an activity that leaves the screen. */
+void port_focus_lost(void) {
+  if (!g_started)
+    return;
+  CB(onWindowFocusChanged, 0);
+  CB(onPause);
+}
+
+void port_focus_gained(void) {
+  if (!g_started)
+    return;
+  CB(onResume);
+  CB(onWindowFocusChanged, 1);
+}
+
+void wb_leave(const char *why) {
+  debugPrintf("[wb] leaving: %s\n", why);
+  rt_request_exit();
+  log_flush_ring();
+  _exit(0);
+}
+
+/* ANativeActivity_finish (the game's quit): the process ends at once, as a
+ * finished activity's would; the game's own shutdown is not needed. */
+void b_ANativeActivity_finish(ANativeActivity *a) {
+  (void)a;
+  wb_leave("ANativeActivity_finish");
+}
+
+void port_run(void) {
+  jni_init();
+  so_execute_init_array(&g_fmod_mod);
+  so_execute_init_array(&g_wb_mod);
+  wb_input_init();
+
+  on_create_fn on_create = (on_create_fn)so_try_find_addr_rx(&g_wb_mod, "ANativeActivity_onCreate");
+  if (!on_create)
+    fatal_error("%s has no ANativeActivity_onCreate: not the %s build?", WB_LIB, WB_VERSION);
+
+  g_act.callbacks = &g_cbs;
+  g_act.vm = g_jni_vm;
+  g_act.env = g_jni_env;
+  g_act.clazz = wb_activity();
+  g_act.internalDataPath = "/data/data/" PORT_PACKAGE "/files";
+  g_act.externalDataPath = "/sdcard/Android/data/" PORT_PACKAGE "/files";
+  g_act.sdkVersion = 16;
+  g_act.instance = NULL;
+  g_act.assetManager = &g_asset_manager;
+  g_act.obbPath = "/sdcard/Android/obb/" PORT_PACKAGE;
+
+  int w = 1280, h = 720;
+  dcr_window_size(&w, &h);
+  debugPrintf("[wb] ANativeActivity_onCreate (window %dx%d)\n", w, h);
+  on_create(&g_act, NULL, 0);
+  CB(onStart);
+  CB(onResume);
+  CB(onNativeWindowCreated, (void *)nwindowGetDefault());
+  CB(onInputQueueCreated, wb_input_queue());
+  CB(onWindowFocusChanged, 1);
+  g_started = 1;
+
+  debugPrintf("[wb] UI loop\n");
+  while (!rt_exit_requested() && appletMainLoop()) {
+    rt_applet_poll();
+    if (!rt_focused()) {
+      svcSleepThread(50000000LL);
+      continue;
+    }
+    wb_input_poll();
+    dcr_looper_run_main(8); /* the main looper's callbacks; also the pace (~120 polls a second) */
+  }
+  rt_applet_stop();
+  wb_leave("the program is closing");
+}
