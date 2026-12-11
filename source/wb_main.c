@@ -35,8 +35,10 @@
 #include "rt_applet.h"
 #include "rt_boot.h"
 #include "rt_window.h"
+#include "gl_layer.h"
 #include "so_util.h"
 #include "util.h"
+#include "watchdog.h"
 
 #include "wb.h"
 
@@ -45,6 +47,10 @@ so_module g_fmod_mod;
 
 /* android_ndk.c: the main (UI) thread's looper, for its callbacks. */
 void dcr_looper_run_main(int timeout_ms);
+
+/* The watchdog's frame count: the game's presented frames (it draws on its
+ * own thread, so a stop there is what a hang report should catch). */
+uint64_t dcr_boot_frames(void) { return dcr_gl_frames(); }
 
 /* ---------------------------------------------------------------- setup */
 static const char *const k_libs[] = {WB_FMOD_LIB, WB_LIB};
@@ -210,6 +216,9 @@ void port_run(void) {
   CB(onInputQueueCreated, wb_input_queue());
   CB(onWindowFocusChanged, 1);
   g_started = 1;
+  /* a stop in the frames: every thread's pc and stack in debug.log after
+   * 10, 40 and 100 s (watchdog.c) */
+  dcr_watchdog_start();
 
   debugPrintf("[wb] UI loop\n");
   while (!rt_exit_requested() && appletMainLoop()) {

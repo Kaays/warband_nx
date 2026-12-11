@@ -8,11 +8,34 @@
  *                  attributes; the runtime has eglChooseConfig, which with
  *                  "any window config for GLES 2" gives the same list
  *                  (Mesa: every config; the null renderer: its one).
+ *   libfmodex.so's _ZdlPv and __cxa_pure_virtual: it loads first, and the
+ *   game, which exports both, is not mapped yet, so they would be left
+ *   unbound (hardware: "6 unresolved imports", calls that would fault): the
+ *   runtime's C++ shims, for that module only.
  * MIT.
  */
 #include <stdint.h>
+#include <string.h>
 
+#include "imports.h"
 #include "util.h"
+
+void b__ZdlPv(void *p);              /* bionic_cxx.c */
+void b___cxa_pure_virtual(void);
+
+static const DynLibFunction k_fmod_imports[] = {
+    {"_ZdlPv", (uintptr_t)b__ZdlPv},
+    {"__cxa_pure_virtual", (uintptr_t)b___cxa_pure_virtual},
+};
+
+const DynLibFunction *port_module_imports(const char *module, int *count) {
+  if (module && !strcmp(module, "libfmodex.so")) {
+    *count = (int)(sizeof k_fmod_imports / sizeof k_fmod_imports[0]);
+    return k_fmod_imports;
+  }
+  *count = 0;
+  return NULL;
+}
 
 typedef int32_t EGLint;
 typedef uint32_t EGLBoolean;
