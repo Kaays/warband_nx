@@ -57,6 +57,12 @@ static const CfgOpt k_opts[] = {
                   &g_boost),
     CFG_ROW_GL_SELFTEST(NULL),
     CFG_ROW_BOOT_LOG("Show the start-up log on screen.", NULL),
+    {"debug", "gl_trace", "off",
+     "For bug reports: what the GPU was given when a frame stalls. frames: a\n"
+     "# frame whose swap takes over a second is listed in debug.log. draws: also\n"
+     "# every draw waits for the GPU and one over 100 ms is logged (slow to play).\n"
+     "# Shaders of the programs involved go to gltrace/.",
+     CFG_CHOICE, "off,frames,draws", &g_wb_cfg.gl_trace, 0, 0, 0, 0},
     CFG_ROW_LOG_JNI("Write every Java call the game makes to debug.log (slow; for bug reports).",
                     NULL),
 };
@@ -66,10 +72,11 @@ static void apply(void) {
   g_wb_cfg.lang = g_lang <= 0 || g_lang >= nl ? system_lang() : k_langs[g_lang];
   const char *country = !strcmp(g_wb_cfg.lang, "tr") ? "TR" : !strcmp(g_wb_cfg.lang, "de") ? "DE" : "US";
   dcr_config_locale(g_wb_cfg.lang, country, 0);
-  debugPrintf("[config] resolution %s, language %s, keep OBBs %s, touch %s%s, boost %s\n",
+  debugPrintf("[config] resolution %s, language %s, keep OBBs %s, touch %s%s, boost %s%s\n",
               rt_config_get("display", "resolution"), g_wb_cfg.lang, g_wb_cfg.obb_keep ? "yes" : "no",
               g_wb_cfg.touch ? "on" : "off", g_wb_cfg.invert_y ? ", right stick inverted" : "",
-              g_boost ? "on" : "off");
+              g_boost ? "on" : "off",
+              g_wb_cfg.gl_trace == 2 ? ", gl_trace draws" : g_wb_cfg.gl_trace == 1 ? ", gl_trace frames" : "");
 }
 
 static const CfgTable k_table = {

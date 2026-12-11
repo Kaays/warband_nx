@@ -18,6 +18,7 @@ typedef struct {
   int obb_keep;       /* 0: after the OBBs are extracted, each is emptied */
   const char *lang;   /* the game's language folder: en, de, tr... */
   int invert_y;       /* right stick up/down inverted */
+  int gl_trace;       /* [debug] gl_trace: 0 off, 1 frames, 2 draws (wb_gltrace.c) */
 } WbConfig;
 extern WbConfig g_wb_cfg;
 
