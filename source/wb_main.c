@@ -92,6 +92,36 @@ static void load_module(so_module *mod, const char *lib) {
   debugPrintf("[wb] %s mapped at %p\n", lib, mod->load_virtbase);
 }
 
+/* The game's language. The engine ignores Android's locale: initialize_stuff
+ * calls Language_Manager::set_language("en", false) and nothing else ever
+ * sets it (language.txt is written by set_language(.., true), never read).
+ * Its "en" is a GOT-relative string offset in the literal pool; pointing it
+ * at our own string makes the call load config.ini's language. */
+#define WB_LANG_LITERAL 0x2564cc /* initialize_stuff: the "en" offset's pool word */
+#define WB_GOT          0x3d7128 /* the base that offset is added to */
+#define WB_LANG_EN      0x003a3630u /* where that "en" is: pool word + GOT */
+
+static void set_game_language(void) {
+  static char lang[4];
+  const char *want = g_wb_cfg.lang ? g_wb_cfg.lang : "en";
+  uintptr_t base = (uintptr_t)g_wb_mod.load_virtbase;
+  uint32_t *word = (uint32_t *)(base + WB_LANG_LITERAL);
+  if (*word + WB_GOT != WB_LANG_EN) {
+    debugPrintf("[wb] language: initialize_stuff's \"en\" is not where expected (0x%08x); left English\n",
+                (unsigned)*word);
+    return;
+  }
+  if (!strcmp(want, "en"))
+    return;
+  strncpy(lang, want, sizeof lang - 1);
+  uint32_t v = (uint32_t)((uintptr_t)lang - (base + WB_GOT));
+  if (so_patch_code(word, &v, sizeof v) != 0) {
+    debugPrintf("[wb] language: could not patch the game's start-up language\n");
+    return;
+  }
+  debugPrintf("[wb] language: the game starts in \"%s\"\n", lang);
+}
+
 int port_load(const char *apk) {
   dcr_setup_from_apk(apk);
 
@@ -103,6 +133,7 @@ int port_load(const char *apk) {
 
   load_module(&g_fmod_mod, WB_FMOD_LIB);
   load_module(&g_wb_mod, WB_LIB);
+  set_game_language();
   return 0;
 }
 
