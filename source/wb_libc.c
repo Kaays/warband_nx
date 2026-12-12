@@ -19,13 +19,21 @@
  *   heap in use -- a 32-bit process gets no more (its heap region). Mesa's
  *   GPU buffers come from the same heap, so wb_mem_report splits the use
  *   into the game's own and the rest.
+ *   libMBExpMobile.so's fopen / fclose: a savegame (*.sav) opened for
+ *   writing gets a 512 KB buffer (newlib's is 1 KB: each KB one trip to the
+ *   SD card) and the CPU boost while it is open. Hardware 2026-12-12: every
+ *   save (leaving a castle, the camp menu) stopped the game for 7-9 s.
  * MIT.
  */
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <malloc.h>
+#include <stdio.h>
+#include <strings.h>
 #include <switch.h>
+
+#include "dcr_boost.h"
 
 #include "imports.h"
 #include "util.h"
@@ -118,11 +126,62 @@ static void wb_free(void *p) {
   free(p);
 }
 
+void *b_fopen(const char *path, const char *mode);
+int b_fclose(void *fp);
+
+#define SAVE_FILES 8
+#define SAVE_BUF (512u << 10)
+static void *volatile g_save_files[SAVE_FILES];
+static Mutex g_save_mx;
+
+static int is_save(const char *path, const char *mode) {
+  if (!path || !mode || !(strchr(mode, 'w') || strchr(mode, 'a') || strchr(mode, '+')))
+    return 0;
+  size_t n = strlen(path);
+  return n > 4 && !strcasecmp(path + n - 4, ".sav");
+}
+
+static void *wb_fopen(const char *path, const char *mode) {
+  void *f = b_fopen(path, mode);
+  if (!f || !is_save(path, mode))
+    return f;
+  setvbuf((FILE *)f, NULL, _IOFBF, SAVE_BUF);
+  mutexLock(&g_save_mx);
+  for (int i = 0; i < SAVE_FILES; i++)
+    if (!g_save_files[i]) {
+      g_save_files[i] = f;
+      break;
+    }
+  mutexUnlock(&g_save_mx);
+  dcr_boost_hold(1);
+  return f;
+}
+
+static int wb_fclose(void *f) {
+  int open_left = 0, was_save = 0;
+  mutexLock(&g_save_mx);
+  for (int i = 0; i < SAVE_FILES; i++) {
+    if (f && g_save_files[i] == f) {
+      g_save_files[i] = NULL;
+      was_save = 1;
+    } else if (g_save_files[i]) {
+      open_left = 1;
+    }
+  }
+  mutexUnlock(&g_save_mx);
+  int r = b_fclose(f);
+  if (was_save && !open_left)
+    dcr_boost_hold(0);
+  return r;
+}
+
 static const DynLibFunction k_game_imports[] = {
     {"malloc", (uintptr_t)wb_malloc},
     {"calloc", (uintptr_t)wb_calloc},
     {"realloc", (uintptr_t)wb_realloc},
     {"free", (uintptr_t)wb_free},
+    {"fopen", (uintptr_t)wb_fopen},
+    {"fclose", (uintptr_t)wb_fclose},
 };
 
 const DynLibFunction *port_module_imports(const char *module, int *count) {

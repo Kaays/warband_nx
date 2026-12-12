@@ -38,6 +38,9 @@ static const CfgOpt k_opts[] = {
     CFG_ROW_RESOLUTION("auto",
                        "Rendering resolution: auto (1080 if docked when the game starts, 720 in\n"
                        "# handheld), 1080 or 720."),
+    {"display", "show_fps", "false",
+     "Frames per second in the top-left corner.",
+     CFG_BOOL, NULL, &g_wb_cfg.show_fps, 0, 0, 0, 0},
     {"game", "language", "auto",
      "The language the game starts in: auto (the console's: English or German),\n"
      "# en, de or tr (Turkish).",

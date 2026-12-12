@@ -345,7 +345,7 @@ static void key_event(int code, int down) {
 #define KEY_SPACE      62
 #define KEY_PERIOD     56
 #define KEY_DEL        67
-#define CLEAR_DELS     40  /* backspaces before the new text */
+#define CLEAR_DELS     16  /* backspaces before the new text (the box starts empty; 40 made the name show up seconds late) */
 #define TEXT_MAX       28
 
 static volatile int g_kbd_request;

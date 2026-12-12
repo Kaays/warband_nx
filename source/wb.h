@@ -19,6 +19,7 @@ typedef struct {
   const char *lang;   /* the game's language folder: en, de, tr... */
   int invert_y;       /* right stick up/down inverted */
   int gl_trace;       /* [debug] gl_trace: 0 off, 1 frames, 2 draws (wb_gltrace.c) */
+  int show_fps;       /* [display] show_fps (wb_fps.c) */
 } WbConfig;
 extern WbConfig g_wb_cfg;
 
@@ -56,6 +57,10 @@ void wb_gltrace_after_swap(uint32_t frame);
 void wb_gltrace_poll(void);
 uintptr_t wb_gltrace_wrap(const char *name, uintptr_t real); /* 0: not wrapped */
 void wb_gltrace_note_source(unsigned shader, const char *src);
+
+/* ---------------------------------------------------------- wb_fps.c */
+void wb_fps_frame(void); /* each presented frame */
+void wb_fps_draw(void);  /* just before the present, on the GL thread */
 
 /* ---------------------------------------------------------- wb_libc.c */
 /* [mem] the heap's use and the game's share (every 20 s when it changed;
