@@ -11,7 +11,7 @@
 /* android_ndk.c: what AConfiguration tells the game (its language). */
 void dcr_config_locale(const char *lang, const char *country, int density);
 
-WbConfig g_wb_cfg = {.touch = 1, .obb_keep = 1, .lang = "en", .invert_y = 0, .cpu_mhz = 4};
+WbConfig g_wb_cfg = {.touch = 1, .obb_keep = 1, .lang = "en", .invert_y = 0, .cpu_mhz = 0};
 
 static int g_boost = 1;
 static int g_lang = 0; /* index into k_langs */
@@ -60,14 +60,17 @@ static const CfgOpt k_opts[] = {
                   &g_boost),
     CFG_ROW_GL_SELFTEST(NULL),
     CFG_ROW_BOOT_LOG("Show the start-up log on screen.", NULL),
-    {"performance", "cpu_mhz", "1785",
+    {"performance", "cpu_mhz", "stock",
      "CPU clock while the game runs: stock (the console's 1020), 1224, 1428,\n"
-     "# 1581 or 1785. The game is limited by one CPU thread; 1785 is the clock\n"
-     "# the system itself uses while loading.",
+     "# 1581 or 1785. The port is made for stock; higher only if you want it.",
      CFG_CHOICE, "stock,1224,1428,1581,1785", &g_wb_cfg.cpu_mhz, 0, 0, 0, 0},
     {"performance", "gpu_mhz", "stock",
      "GPU clock: stock (the console's: 307 in handheld), 384 or 460.",
      CFG_CHOICE, "stock,384,460", &g_wb_cfg.gpu_mhz, 0, 0, 0, 0},
+    {"debug", "profile", "false",
+     "For performance reports: where the game's busy threads spend their CPU,\n"
+     "# in debug.log every 30 s ([prof] lines).",
+     CFG_BOOL, NULL, &g_wb_cfg.profile, 0, 0, 0, 0},
     {"debug", "gl_trace", "off",
      "For bug reports: what the GPU was given when a frame stalls. frames: a\n"
      "# frame whose swap takes over a second is listed in debug.log. draws: also\n"

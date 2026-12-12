@@ -256,6 +256,7 @@ void port_run(void) {
    * 10, 40 and 100 s (watchdog.c) */
   dcr_watchdog_start();
 
+  wb_prof_start();
   debugPrintf("[wb] UI loop\n");
   while (!rt_exit_requested() && appletMainLoop()) {
     rt_applet_poll();

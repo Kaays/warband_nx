@@ -4,9 +4,8 @@
  * Warband is bound by one thread: hardware 2026-12-12, [cpu] lines of a
  * whole session show one thread at 95-98% of a core, the frame rate falling
  * whenever the game has more to do (time passing quickly in a town, a
- * battle). At the console's 1020 MHz that thread is the limit, so the CPU
- * runs at cpu_mhz (default 1785, the clock the system's own loading boost
- * uses) and the GPU, if asked, at gpu_mhz.
+ * battle). The port aims at the stock clocks (default); cpu_mhz / gpu_mhz
+ * are there for whoever wants more.
  *
  * The runtime's boost (start-up, a savegame being written, long frames)
  * otherwise uses the system's loading mode, which drops the GPU to its
