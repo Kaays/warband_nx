@@ -12,13 +12,21 @@
  *   game, which exports both, is not mapped yet, so they would be left
  *   unbound (hardware: "6 unresolved imports", calls that would fault): the
  *   runtime's C++ shims, for that module only.
+ *   libMBExpMobile.so's malloc / calloc / realloc: the C library's, with a
+ *   failed one logged (size and caller) before the game's operator new
+ *   throws std::bad_alloc (hardware 2026-12-12: abort at the start-region
+ *   choice, no size known).
  * MIT.
  */
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
+#include <malloc.h>
 
 #include "imports.h"
 #include "util.h"
+
+#include "wb.h"
 
 void b__ZdlPv(void *p);              /* bionic_cxx.c */
 void b___cxa_pure_virtual(void);
@@ -28,7 +36,53 @@ static const DynLibFunction k_fmod_imports[] = {
     {"__cxa_pure_virtual", (uintptr_t)b___cxa_pure_virtual},
 };
 
+static int g_alloc_fails;
+
+static void alloc_failed(const char *fn, size_t n, size_t m, void *from) {
+  if (g_alloc_fails++ >= 16)
+    return;
+  struct mallinfo mi = mallinfo();
+  debugPrintf("[mem] %s(%u%s%s) failed, from %p (libMBExpMobile.so+0x%x); heap in use %u MB, free %u MB\n", fn,
+              (unsigned)n, m ? ", " : "", m ? "..." : "", from,
+              (unsigned)((uintptr_t)from - (uintptr_t)wb_game_base()), (unsigned)(mi.uordblks >> 20),
+              (unsigned)(mi.fordblks >> 20));
+  if (m)
+    debugPrintf("[mem]   (second argument %u)\n", (unsigned)m);
+  log_flush_ring();
+}
+
+static void *wb_malloc(size_t n) {
+  void *p = malloc(n);
+  if (!p && n)
+    alloc_failed("malloc", n, 0, __builtin_return_address(0));
+  return p;
+}
+
+static void *wb_calloc(size_t n, size_t m) {
+  void *p = calloc(n, m);
+  if (!p && n && m)
+    alloc_failed("calloc", n, m, __builtin_return_address(0));
+  return p;
+}
+
+static void *wb_realloc(void *old, size_t n) {
+  void *p = realloc(old, n);
+  if (!p && n)
+    alloc_failed("realloc", n, 0, __builtin_return_address(0));
+  return p;
+}
+
+static const DynLibFunction k_game_imports[] = {
+    {"malloc", (uintptr_t)wb_malloc},
+    {"calloc", (uintptr_t)wb_calloc},
+    {"realloc", (uintptr_t)wb_realloc},
+};
+
 const DynLibFunction *port_module_imports(const char *module, int *count) {
+  if (module && !strcmp(module, "libMBExpMobile.so")) {
+    *count = (int)(sizeof k_game_imports / sizeof k_game_imports[0]);
+    return k_game_imports;
+  }
   if (module && !strcmp(module, "libfmodex.so")) {
     *count = (int)(sizeof k_fmod_imports / sizeof k_fmod_imports[0]);
     return k_fmod_imports;

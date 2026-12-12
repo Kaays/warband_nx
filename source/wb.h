@@ -27,6 +27,8 @@ extern WbConfig g_wb_cfg;
 void *wb_activity(void);
 /* The game asked to leave (ANativeActivity_finish, android_main returned). */
 void wb_leave(const char *why);
+/* Where libMBExpMobile.so is mapped (for logged addresses). */
+void *wb_game_base(void);
 
 /* ---------------------------------------------------------- wb_input.c */
 /* The AInputQueue the activity hands the game (onInputQueueCreated). */
@@ -35,6 +37,16 @@ void wb_input_init(void);
 /* On the UI (main) thread, once per pass: touch and controllers into the
  * queue as Android input events. */
 void wb_input_poll(void);
+/* The main menu is up (the game read is_licensed): input goes to the game
+ * from now on. Before it the game's input structures may not exist yet
+ * (hardware 2026-12-12: a crash in android_handle_input at the black start
+ * screen). */
+void wb_input_set_ready(void);
+/* MBNativeActivity.show_soft_keyboard / hide_soft_keyboard (any thread):
+ * the console's keyboard opens on the UI thread, and what is typed reaches
+ * the game as keyboard key presses. */
+void wb_input_show_keyboard(void);
+void wb_input_hide_keyboard(void);
 
 /* ---------------------------------------------------------- wb_gltrace.c */
 /* [debug] gl_trace: around each eglSwapBuffers (wb_gl.c), and the UI

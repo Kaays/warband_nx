@@ -78,6 +78,8 @@ const char *port_apk_help(void) {
          "  " WB_OBB_PATCH;
 }
 
+void *wb_game_base(void) { return g_wb_mod.load_virtbase; }
+
 static void load_module(so_module *mod, const char *lib) {
   char path[DCR_PATH_MAX];
   rt_root_path(path, sizeof path, lib);

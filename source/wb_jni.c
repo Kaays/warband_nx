@@ -86,8 +86,10 @@ static jvalue f_true(JObj *self, const JField *f) {
   (void)self;
   debugPrintf("[jni] %s read: true\n", f->name);
   /* The main menu reads the licence: the start-up's load is over. */
-  if (!strcmp(f->name, "is_licensed"))
+  if (!strcmp(f->name, "is_licensed")) {
     dcr_launch_ready();
+    wb_input_set_ready();
+  }
   return jv_z(1);
 }
 
@@ -110,6 +112,20 @@ static jvalue f_patch_obb(JObj *self, const JField *f) {
 static JNI_H_DECL(h_log_void) {
   (void)self, (void)a;
   debugPrintf("[jni] %s.%s()\n", m->cls->name, m->name);
+  return jv_none();
+}
+
+static JNI_H_DECL(h_show_keyboard) {
+  (void)self, (void)a;
+  debugPrintf("[jni] %s.%s(): the console's keyboard\n", m->cls->name, m->name);
+  wb_input_show_keyboard();
+  return jv_none();
+}
+
+static JNI_H_DECL(h_hide_keyboard) {
+  (void)self, (void)a;
+  debugPrintf("[jni] %s.%s()\n", m->cls->name, m->name);
+  wb_input_hide_keyboard();
   return jv_none();
 }
 
@@ -140,8 +156,8 @@ static const WbMethod k_methods[] = {
     /* the activity */
     {"check_strict", NULL, h_log_void},
     {"mount_obb_files", NULL, h_log_void},
-    {"show_soft_keyboard", NULL, h_log_void},
-    {"hide_soft_keyboard", NULL, h_log_void},
+    {"show_soft_keyboard", NULL, h_show_keyboard},
+    {"hide_soft_keyboard", NULL, h_hide_keyboard},
     {"play_intro_video", NULL, h_log_void},
     {"pause_app", NULL, h_log_void},
     {"get_unicode_char", NULL, h_unicode_char},

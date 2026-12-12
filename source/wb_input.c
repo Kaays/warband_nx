@@ -23,6 +23,15 @@
  *   L3 R3           BUTTON_THUMBL THUMBR
  *   +               BUTTON_START        -        BACK
  *   d-pad           HAT_X / HAT_Y
+ *
+ * Text. show_soft_keyboard on Android brings up the IME, whose keys reach
+ * android_handle_input as key presses; the game types from those itself:
+ * KEYCODE_A..Z (a lowercase letter; after SHIFT_LEFT, one uppercase), 0..9,
+ * SPACE, PERIOD, DEL (backspace), ENTER. So the console's keyboard opens
+ * (swkbd) and what was typed goes in as those presses, the old text deleted
+ * first -- one character a frame, as the game keeps only the last character
+ * of a frame. Turkish letters become their plain Latin ones (the game's
+ * name font and key handler know ASCII only).
  * MIT.
  */
 #include <stdint.h>
@@ -31,6 +40,7 @@
 #include <switch.h>
 #include <sys/types.h>
 
+#include "gl_layer.h"
 #include "rt_pad.h"
 #include "rt_window.h"
 #include "util.h"
@@ -66,7 +76,7 @@ enum {
   AXIS_GAS = 22, AXIS_BRAKE = 23, AXIS_COUNT = 48,
 };
 enum {
-  AKEYCODE_BACK = 4,
+  AKEYCODE_BACK = 4, AKEYCODE_0 = 7, AKEYCODE_A = 29,
   AKEYCODE_BUTTON_A = 96, AKEYCODE_BUTTON_B = 97, AKEYCODE_BUTTON_X = 99, AKEYCODE_BUTTON_Y = 100,
   AKEYCODE_BUTTON_L1 = 102, AKEYCODE_BUTTON_R1 = 103, AKEYCODE_BUTTON_L2 = 104, AKEYCODE_BUTTON_R2 = 105,
   AKEYCODE_BUTTON_THUMBL = 106, AKEYCODE_BUTTON_THUMBR = 107, AKEYCODE_BUTTON_START = 108,
@@ -102,11 +112,12 @@ typedef struct {
 } WbQueue;
 
 static WbQueue g_q;
+static volatile int g_ready; /* the main menu is up: input reaches the game */
 
 void *wb_input_queue(void) { return &g_q; }
 
 static void push(WbEvent *e) {
-  if (g_q.rfd <= 0)
+  if (g_q.rfd <= 0 || !g_ready)
     goto drop;
   mutexLock(&g_q.m);
   if (g_q.pending > 256) { /* nobody reads (the game is loading): keep the newest */
@@ -314,14 +325,124 @@ static const struct {
 };
 #define NKEYS (sizeof k_keys / sizeof k_keys[0])
 
-static void key_event(int code, int down) {
+static void key_event_quiet(int code, int down) {
   WbEvent *e = new_event(AINPUT_EVENT_TYPE_KEY, AINPUT_SOURCE_GAMEPAD | AINPUT_SOURCE_KEYBOARD, DEV_PAD);
   if (!e)
     return;
   e->action = down ? 0 : 1;
   e->key_code = code;
   push(e);
-  debugPrintf("[input] key %d %s\n", code, down ? "down" : "up");
+}
+
+static void key_event(int code, int down) {
+  key_event_quiet(code, down);
+  if (g_ready)
+    debugPrintf("[input] key %d %s\n", code, down ? "down" : "up");
+}
+
+/* ---------------------------------------------------------- keyboard */
+#define KEY_SHIFT_LEFT 59
+#define KEY_SPACE      62
+#define KEY_PERIOD     56
+#define KEY_DEL        67
+#define CLEAR_DELS     40  /* backspaces before the new text */
+#define TEXT_MAX       28
+
+static volatile int g_kbd_request;
+static int g_keys[CLEAR_DELS + 2 * TEXT_MAX + 4], g_nkeys, g_next_key;
+static uint64_t g_key_frame;
+
+void wb_input_show_keyboard(void) { g_kbd_request = 1; }
+void wb_input_hide_keyboard(void) { g_kbd_request = 0; }
+
+/* One UTF-8 character at *p: its ASCII form (Turkish letters plain), 0 for
+ * none; *p moves past it. */
+static int ascii_of(const unsigned char **p) {
+  const unsigned char *s = *p;
+  uint32_t c = *s++;
+  if (c >= 0xC0) {
+    int n = c >= 0xF0 ? 3 : c >= 0xE0 ? 2 : 1;
+    c &= 0x3F >> n;
+    for (int i = 0; i < n && (*s & 0xC0) == 0x80; i++)
+      c = (c << 6) | (*s++ & 0x3F);
+  } else if (c >= 0x80) {
+    c = 0;
+  }
+  *p = s;
+  switch (c) {
+  case 0xE7: return 'c'; case 0xC7: return 'C';
+  case 0x11F: return 'g'; case 0x11E: return 'G';
+  case 0x131: return 'i'; case 0x130: return 'I';
+  case 0xF6: return 'o'; case 0xD6: return 'O';
+  case 0x15F: return 's'; case 0x15E: return 'S';
+  case 0xFC: return 'u'; case 0xDC: return 'U';
+  case 0xE2: return 'a'; case 0xC2: return 'A';
+  case 0xEE: return 'i'; case 0xCE: return 'I';
+  case 0xFB: return 'u'; case 0xDB: return 'U';
+  }
+  return c < 0x80 ? (int)c : 0;
+}
+
+static void queue_text(const char *text) {
+  g_nkeys = g_next_key = 0;
+  for (int i = 0; i < CLEAR_DELS; i++)
+    g_keys[g_nkeys++] = KEY_DEL;
+  int len = 0;
+  for (const unsigned char *p = (const unsigned char *)text; *p && len < TEXT_MAX;) {
+    int c = ascii_of(&p);
+    if (c >= 'a' && c <= 'z') {
+      g_keys[g_nkeys++] = AKEYCODE_A + (c - 'a');
+    } else if (c >= 'A' && c <= 'Z') {
+      g_keys[g_nkeys++] = KEY_SHIFT_LEFT;
+      g_keys[g_nkeys++] = AKEYCODE_A + (c - 'A');
+    } else if (c >= '0' && c <= '9') {
+      g_keys[g_nkeys++] = AKEYCODE_0 + (c - '0');
+    } else if (c == ' ') {
+      g_keys[g_nkeys++] = KEY_SPACE;
+    } else if (c == '.') {
+      g_keys[g_nkeys++] = KEY_PERIOD;
+    } else {
+      continue;
+    }
+    len++;
+  }
+}
+
+static void run_keyboard(void) {
+  g_kbd_request = 0;
+  SwkbdConfig kbd;
+  Result rc = swkbdCreate(&kbd, 0);
+  if (R_FAILED(rc)) {
+    debugPrintf("[input] keyboard: swkbdCreate failed (0x%x)\n", (unsigned)rc);
+    return;
+  }
+  swkbdConfigMakePresetDefault(&kbd);
+  swkbdConfigSetType(&kbd, SwkbdType_Normal);
+  swkbdConfigSetStringLenMax(&kbd, TEXT_MAX);
+  swkbdConfigSetGuideText(&kbd, g_wb_cfg.lang && !strcmp(g_wb_cfg.lang, "tr") ? "Isim" : "Name");
+  char out[4 * TEXT_MAX + 4] = {0};
+  rc = swkbdShow(&kbd, out, sizeof out);
+  swkbdClose(&kbd);
+  if (R_FAILED(rc)) {
+    debugPrintf("[input] keyboard: closed without text (0x%x)\n", (unsigned)rc);
+    return;
+  }
+  queue_text(out);
+  debugPrintf("[input] keyboard: \"%s\" typed as %d key presses\n", out, g_nkeys);
+}
+
+/* One queued key a frame (down and up together: the game takes the
+ * character on the press). */
+static void feed_keys(void) {
+  if (g_next_key >= g_nkeys)
+    return;
+  uint64_t f = dcr_gl_frames();
+  if (f < g_key_frame + 2)
+    return;
+  g_key_frame = f;
+  int k = g_keys[g_next_key++];
+  key_event_quiet(k, 1);
+  key_event_quiet(k, 0);
 }
 
 static float dead(float v) {
@@ -382,7 +503,16 @@ void wb_input_init(void) {
   debugPrintf("[input] queue fds %d/%d, touch %s\n", g_q.rfd, g_q.wfd, g_wb_cfg.touch ? "on" : "off");
 }
 
+void wb_input_set_ready(void) {
+  if (!g_ready)
+    debugPrintf("[input] the main menu is up: input reaches the game\n");
+  g_ready = 1;
+}
+
 void wb_input_poll(void) {
+  if (g_kbd_request && g_ready)
+    run_keyboard();
   poll_touch();
   poll_pad();
+  feed_keys();
 }

@@ -14,6 +14,12 @@
  * the GPU at 99% for minutes (gl_trace: program 84). Every for-loop counter
  * declared without a value is given 0 here.
  *
+ * Render targets. After the name screen the game drew into an incomplete
+ * framebuffer (GL_INVALID_FRAMEBUFFER_OPERATION on every draw, hardware
+ * 2026-12-12) and later aborted. Each time it attaches a texture or a
+ * renderbuffer the framebuffer is checked here, and an incomplete one is
+ * logged with what is attached (the first 16).
+ *
  * Boost. The first picture starts the start-up boost's count and each
  * frame's dcr_boost_launch_tick ends it once the main menu is up or 90 s
  * have passed (RT_BOOST_LAUNCH_AFTER_PICTURE_MS, port_config.h). Without
@@ -132,10 +138,118 @@ static void w_glShaderSource(GLuint sh, GLsizei n, const GLchar *const *str, con
   free(src);
 }
 
+/* ------------------------------------------------------- render targets */
+#define FB_COLOR0 0x8CE0
+#define FB_DEPTH 0x8D00
+#define FB_STENCIL 0x8D20
+#define FB_OBJ_TYPE 0x8CD0
+#define FB_OBJ_NAME 0x8CD1
+#define FB_COMPLETE 0x8CD5
+#define TEX_W 0x1000
+#define TEX_H 0x1001
+#define TEX_FMT 0x1003
+#define RB_W 0x8D42
+#define RB_H 0x8D43
+#define RB_FMT 0x8D44
+#define FB_BINDING 0x8CA6
+#define RB_BINDING 0x8CA7
+
+static void (*r_glFramebufferTexture2D)(GLenum, GLenum, GLenum, GLuint, GLint);
+static void (*r_glFramebufferRenderbuffer)(GLenum, GLenum, GLenum, GLuint);
+static GLenum (*q_status)(GLenum);
+static void (*q_attach)(GLenum, GLenum, GLenum, GLint *);
+static void (*q_tex_level)(GLenum, GLint, GLenum, GLint *);
+static void (*q_rb)(GLenum, GLenum, GLint *);
+static void (*q_int)(GLenum, GLint *);
+static void (*q_bind_tex)(GLenum, GLuint);
+static void (*q_bind_rb)(GLenum, GLuint);
+static int g_fb_reports;
+
+static void describe_attachment(const char *what, GLenum point) {
+  GLint type = 0, name = 0;
+  q_attach(GL_FRAMEBUFFER, point, FB_OBJ_TYPE, &type);
+  if (!type) {
+    debugPrintf("[gl]   %s: nothing\n", what);
+    return;
+  }
+  q_attach(GL_FRAMEBUFFER, point, FB_OBJ_NAME, &name);
+  GLint w = -1, h = -1, fmt = 0, old = 0;
+  if (type == GL_TEXTURE && q_tex_level) {
+    q_int(GL_TEXTURE_BINDING_2D, &old);
+    q_bind_tex(GL_TEXTURE_2D, (GLuint)name);
+    q_tex_level(GL_TEXTURE_2D, 0, TEX_W, &w);
+    q_tex_level(GL_TEXTURE_2D, 0, TEX_H, &h);
+    q_tex_level(GL_TEXTURE_2D, 0, TEX_FMT, &fmt);
+    q_bind_tex(GL_TEXTURE_2D, (GLuint)old);
+  } else if (type == GL_RENDERBUFFER) {
+    q_int(RB_BINDING, &old);
+    q_bind_rb(GL_RENDERBUFFER, (GLuint)name);
+    q_rb(GL_RENDERBUFFER, RB_W, &w);
+    q_rb(GL_RENDERBUFFER, RB_H, &h);
+    q_rb(GL_RENDERBUFFER, RB_FMT, &fmt);
+    q_bind_rb(GL_RENDERBUFFER, (GLuint)old);
+  }
+  debugPrintf("[gl]   %s: %s %d, %dx%d, format 0x%x\n", what, type == GL_TEXTURE ? "texture" : "renderbuffer",
+              (int)name, (int)w, (int)h, (unsigned)fmt);
+}
+
+static void check_fb(const char *after, void *from) {
+  if (g_fb_reports >= 16 || !q_status || !q_attach || !q_int)
+    return;
+  GLint fb = 0;
+  q_int(FB_BINDING, &fb);
+  if (!fb)
+    return;
+  GLenum st = q_status(GL_FRAMEBUFFER);
+  if (st == FB_COMPLETE)
+    return;
+  g_fb_reports++;
+  debugPrintf("[gl] framebuffer %d incomplete (0x%x) after %s (from libMBExpMobile.so+0x%x):\n", (int)fb,
+              (unsigned)st, after, (unsigned)((uintptr_t)from - (uintptr_t)wb_game_base()));
+  describe_attachment("color", FB_COLOR0);
+  describe_attachment("depth", FB_DEPTH);
+  describe_attachment("stencil", FB_STENCIL);
+  log_flush_ring();
+}
+
+static void fb_queries(void) {
+  static int done;
+  if (done)
+    return;
+  done = 1;
+  q_status = (void *)dcr_gl_lookup("glCheckFramebufferStatus");
+  q_attach = (void *)dcr_gl_lookup("glGetFramebufferAttachmentParameteriv");
+  q_tex_level = (void *)dcr_gl_lookup("glGetTexLevelParameteriv");
+  q_rb = (void *)dcr_gl_lookup("glGetRenderbufferParameteriv");
+  q_int = (void *)dcr_gl_lookup("glGetIntegerv");
+  q_bind_tex = (void *)dcr_gl_lookup("glBindTexture");
+  q_bind_rb = (void *)dcr_gl_lookup("glBindRenderbuffer");
+}
+
+static void w_glFramebufferTexture2D(GLenum t, GLenum a, GLenum tt, GLuint tex, GLint lvl) {
+  r_glFramebufferTexture2D(t, a, tt, tex, lvl);
+  fb_queries();
+  check_fb("a texture attached", __builtin_return_address(0));
+}
+
+static void w_glFramebufferRenderbuffer(GLenum t, GLenum a, GLenum rt, GLuint rb) {
+  r_glFramebufferRenderbuffer(t, a, rt, rb);
+  fb_queries();
+  check_fb("a renderbuffer attached", __builtin_return_address(0));
+}
+
 uintptr_t port_gl_wrap(const char *name, uintptr_t real) {
   if (real && !strcmp(name, "glShaderSource")) {
     r_glShaderSource = (void *)real;
     return (uintptr_t)w_glShaderSource;
+  }
+  if (real && !strcmp(name, "glFramebufferTexture2D")) {
+    r_glFramebufferTexture2D = (void *)real;
+    return (uintptr_t)w_glFramebufferTexture2D;
+  }
+  if (real && !strcmp(name, "glFramebufferRenderbuffer")) {
+    r_glFramebufferRenderbuffer = (void *)real;
+    return (uintptr_t)w_glFramebufferRenderbuffer;
   }
   return wb_gltrace_wrap(name, real);
 }
