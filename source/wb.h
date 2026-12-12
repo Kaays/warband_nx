@@ -42,6 +42,8 @@ void wb_input_poll(void);
 void wb_gltrace_before_swap(void);
 void wb_gltrace_after_swap(uint32_t frame);
 void wb_gltrace_poll(void);
+uintptr_t wb_gltrace_wrap(const char *name, uintptr_t real); /* 0: not wrapped */
+void wb_gltrace_note_source(unsigned shader, const char *src);
 
 /* ---------------------------------------------------------- wb_obb.c */
 /* Setup step: each OBB (a FAT image) extracted into its folder, once. */

@@ -95,7 +95,6 @@ static Attrib g_attr[MAX_ATTRIBS];
 static void (*r_glDrawElements)(GLenum, GLsizei, GLenum, const void *);
 static void (*r_glDrawArrays)(GLenum, GLint, GLsizei);
 static void (*r_glUseProgram)(GLuint);
-static void (*r_glShaderSource)(GLuint, GLsizei, const GLchar *const *, const GLint *);
 static void (*r_glAttachShader)(GLuint, GLuint);
 static void (*r_glLinkProgram)(GLuint);
 static void (*r_glBindBuffer)(GLenum, GLuint);
@@ -430,27 +429,15 @@ static void w_glUseProgram(GLuint p) {
   r_glUseProgram(p);
 }
 
-static void w_glShaderSource(GLuint sh, GLsizei n, const GLchar *const *str, const GLint *len) {
-  r_glShaderSource(sh, n, str, len);
-  if (!ok_id(sh))
+/* wb_gl.c's glShaderSource wrapper, with the source the game's driver gets. */
+void wb_gltrace_note_source(GLuint sh, const char *src) {
+  if (!g_mode || !ok_id(sh) || !src)
     return;
-  size_t total = 0;
-  for (GLsizei i = 0; i < n; i++)
-    total += str[i] ? (len && len[i] >= 0 ? (size_t)len[i] : strlen(str[i])) : 0;
-  char *s = malloc(total + 1);
-  if (!s)
+  char *copy = strdup(src);
+  if (!copy)
     return;
-  size_t at = 0;
-  for (GLsizei i = 0; i < n; i++) {
-    if (!str[i])
-      continue;
-    size_t l = len && len[i] >= 0 ? (size_t)len[i] : strlen(str[i]);
-    memcpy(s + at, str[i], l);
-    at += l;
-  }
-  s[at] = 0;
   free(g_src[sh]);
-  g_src[sh] = s;
+  g_src[sh] = copy;
   GLint t = 0;
   glGetShaderiv(sh, GL_SHADER_TYPE, &t);
   g_sh_type[sh] = (GLenum)t;
@@ -559,7 +546,7 @@ static void w_glUniform1iv(GLint loc, GLsizei n, const GLint *v) {
 }
 
 /* ------------------------------------------------------ runtime callbacks */
-uintptr_t port_gl_wrap(const char *name, uintptr_t real) {
+uintptr_t wb_gltrace_wrap(const char *name, uintptr_t real) {
   g_mode = g_wb_cfg.gl_trace;
   if (!g_mode || !real)
     return 0;
@@ -568,7 +555,7 @@ uintptr_t port_gl_wrap(const char *name, uintptr_t real) {
     r_##fn = (void *)real;     \
     return (uintptr_t)w_##fn;  \
   }
-  W(glDrawElements) W(glDrawArrays) W(glUseProgram) W(glShaderSource) W(glAttachShader)
+  W(glDrawElements) W(glDrawArrays) W(glUseProgram) W(glAttachShader)
   W(glLinkProgram) W(glBindBuffer) W(glBufferData) W(glDeleteBuffers) W(glVertexAttribPointer)
   W(glBindFramebuffer) W(glClear) W(glGenerateMipmap) W(glGetUniformLocation) W(glUniform1i)
   W(glUniform1iv)
