@@ -20,6 +20,8 @@ typedef struct {
   int invert_y;       /* right stick up/down inverted */
   int gl_trace;       /* [debug] gl_trace: 0 off, 1 frames, 2 draws (wb_gltrace.c) */
   int show_fps;       /* [display] show_fps (wb_fps.c) */
+  int cpu_mhz;        /* [performance] cpu_mhz: index, 0 = the system's (wb_clock.c) */
+  int gpu_mhz;        /* [performance] gpu_mhz: index, 0 = the system's */
 } WbConfig;
 extern WbConfig g_wb_cfg;
 
@@ -57,6 +59,11 @@ void wb_gltrace_after_swap(uint32_t frame);
 void wb_gltrace_poll(void);
 uintptr_t wb_gltrace_wrap(const char *name, uintptr_t real); /* 0: not wrapped */
 void wb_gltrace_note_source(unsigned shader, const char *src);
+
+/* ---------------------------------------------------------- wb_clock.c */
+int wb_clock_owned(void);   /* 1: the CPU clock is ours (clkrst) */
+void wb_clock_resume(void); /* back from HOME/sleep: the clocks again */
+void wb_clock_restore(void); /* leaving: the system's clocks */
 
 /* ---------------------------------------------------------- wb_fps.c */
 void wb_fps_frame(void); /* each presented frame */

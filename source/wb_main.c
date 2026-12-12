@@ -34,6 +34,7 @@
 #include "port_config.h"
 #include "rt_applet.h"
 #include "rt_boot.h"
+#include "dcr_boost.h"
 #include "rt_window.h"
 #include "gl_layer.h"
 #include "so_util.h"
@@ -198,6 +199,7 @@ void port_focus_lost(void) {
 }
 
 void port_focus_gained(void) {
+  wb_clock_resume();
   if (!g_started)
     return;
   CB(onResume);
@@ -206,6 +208,7 @@ void port_focus_gained(void) {
 
 void wb_leave(const char *why) {
   debugPrintf("[wb] leaving: %s\n", why);
+  wb_clock_restore();
   rt_request_exit();
   log_flush_ring();
   _exit(0);
@@ -264,6 +267,8 @@ void port_run(void) {
     wb_gltrace_poll();
     wb_mem_report(0);
     wb_perf_poll();
+    if (wb_clock_owned())
+      dcr_boost_poll(); /* long frames: the CPU at 1785 (the GPU untouched) */
     dcr_looper_run_main(8); /* the main looper's callbacks; also the pace (~120 polls a second) */
   }
   rt_applet_stop();
