@@ -61,6 +61,7 @@ void wb_gltrace_note_source(unsigned shader, const char *src);
 /* ---------------------------------------------------------- wb_fps.c */
 void wb_fps_frame(void); /* each presented frame */
 void wb_fps_draw(void);  /* just before the present, on the GL thread */
+void wb_perf_poll(void); /* the UI thread: [perf] low frame-rate stretches, [cpu] each minute */
 
 /* ---------------------------------------------------------- wb_libc.c */
 /* [mem] the heap's use and the game's share (every 20 s when it changed;
