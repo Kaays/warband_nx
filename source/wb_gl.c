@@ -14,11 +14,15 @@
  * the GPU at 99% for minutes (gl_trace: program 84). Every for-loop counter
  * declared without a value is given 0 here.
  *
- * Render targets. After the name screen the game drew into an incomplete
- * framebuffer (GL_INVALID_FRAMEBUFFER_OPERATION on every draw, hardware
- * 2026-12-12) and later aborted. Each time it attaches a texture or a
- * renderbuffer the framebuffer is checked here, and an incomplete one is
- * logged with what is attached (the first 16).
+ * Render targets. After the name screen the game renders into a 256x256
+ * GL_ALPHA texture (hardware 2026-12-12: framebuffer incomplete, 0x8CD6,
+ * GL_INVALID_FRAMEBUFFER_OPERATION on every draw). NVIDIA's driver rendered
+ * into alpha-only textures; in GLES (and Mesa) ALPHA, LUMINANCE and
+ * LUMINANCE_ALPHA are not color-renderable. Such a texture is given RGBA
+ * storage of the same size as it is attached (it is about to be drawn
+ * over; sampling it still gives the drawn alpha in .a). Each attach is
+ * checked, and an incomplete framebuffer logged with what is attached
+ * (the first 16).
  *
  * Boost. The first picture starts the start-up boost's count and each
  * frame's dcr_boost_launch_tick ends it once the main menu is up or 90 s
@@ -226,9 +230,40 @@ static void fb_queries(void) {
   q_bind_rb = (void *)dcr_gl_lookup("glBindRenderbuffer");
 }
 
+static void (*q_tex_image)(GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void *);
+static int g_retyped;
+
+/* An alpha/luminance texture about to be a color target: RGBA storage. */
+static void make_renderable(GLenum tt, GLuint tex, GLint lvl) {
+  if (tt != GL_TEXTURE_2D || !tex || !q_tex_level || !q_int || !q_bind_tex)
+    return;
+  if (!q_tex_image)
+    q_tex_image = (void *)dcr_gl_lookup("glTexImage2D");
+  if (!q_tex_image)
+    return;
+  GLint old = 0, w = 0, h = 0, fmt = 0;
+  q_int(GL_TEXTURE_BINDING_2D, &old);
+  q_bind_tex(GL_TEXTURE_2D, tex);
+  q_tex_level(GL_TEXTURE_2D, lvl, TEX_FMT, &fmt);
+  if (fmt == GL_ALPHA || fmt == GL_LUMINANCE || fmt == GL_LUMINANCE_ALPHA || fmt == 0x803C /* ALPHA8 */ ||
+      fmt == 0x8040 /* LUMINANCE8 */ || fmt == 0x8045 /* LUMINANCE8_ALPHA8 */) {
+    q_tex_level(GL_TEXTURE_2D, lvl, TEX_W, &w);
+    q_tex_level(GL_TEXTURE_2D, lvl, TEX_H, &h);
+    if (w > 0 && h > 0) {
+      q_tex_image(GL_TEXTURE_2D, lvl, GL_RGBA, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+      if (g_retyped++ < 8)
+        debugPrintf("[gl] texture %u (%dx%d, format 0x%x) is a render target: given RGBA storage\n",
+                    (unsigned)tex, (int)w, (int)h, (unsigned)fmt);
+    }
+  }
+  q_bind_tex(GL_TEXTURE_2D, (GLuint)old);
+}
+
 static void w_glFramebufferTexture2D(GLenum t, GLenum a, GLenum tt, GLuint tex, GLint lvl) {
-  r_glFramebufferTexture2D(t, a, tt, tex, lvl);
   fb_queries();
+  if (a == FB_COLOR0)
+    make_renderable(tt, tex, lvl);
+  r_glFramebufferTexture2D(t, a, tt, tex, lvl);
   check_fb("a texture attached", __builtin_return_address(0));
 }
 

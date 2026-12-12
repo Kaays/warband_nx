@@ -262,6 +262,7 @@ void port_run(void) {
     }
     wb_input_poll();
     wb_gltrace_poll();
+    wb_mem_report(0);
     dcr_looper_run_main(8); /* the main looper's callbacks; also the pace (~120 polls a second) */
   }
   rt_applet_stop();

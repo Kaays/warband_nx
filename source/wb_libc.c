@@ -12,16 +12,20 @@
  *   game, which exports both, is not mapped yet, so they would be left
  *   unbound (hardware: "6 unresolved imports", calls that would fault): the
  *   runtime's C++ shims, for that module only.
- *   libMBExpMobile.so's malloc / calloc / realloc: the C library's, with a
- *   failed one logged (size and caller) before the game's operator new
- *   throws std::bad_alloc (hardware 2026-12-12: abort at the start-region
- *   choice, no size known).
+ *   libMBExpMobile.so's malloc / calloc / realloc / free: the C library's,
+ *   counted (the bytes the game holds), with a failed one logged (size and
+ *   caller) before the game's operator new throws std::bad_alloc. Hardware
+ *   2026-12-12: abort at the start-region choice with 980 MB of the 1 GB
+ *   heap in use -- a 32-bit process gets no more (its heap region). Mesa's
+ *   GPU buffers come from the same heap, so wb_mem_report splits the use
+ *   into the game's own and the rest.
  * MIT.
  */
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <malloc.h>
+#include <switch.h>
 
 #include "imports.h"
 #include "util.h"
@@ -37,6 +41,35 @@ static const DynLibFunction k_fmod_imports[] = {
 };
 
 static int g_alloc_fails;
+static volatile int64_t g_game_bytes, g_game_peak;
+
+static void count(void *p, int sign) {
+  if (!p)
+    return;
+  int64_t n = (int64_t)malloc_usable_size(p) * sign;
+  int64_t now = __atomic_add_fetch(&g_game_bytes, n, __ATOMIC_RELAXED);
+  if (now > g_game_peak)
+    g_game_peak = now;
+}
+
+/* The UI thread, now and then: the heap's use, the game's share of it. */
+void wb_mem_report(int force) {
+  static uint64_t last;
+  static unsigned last_mb;
+  uint64_t now = armTicksToNs(armGetSystemTick());
+  if (!force && now < last + 20000000000ull)
+    return;
+  struct mallinfo mi = mallinfo();
+  unsigned used = (unsigned)(mi.uordblks >> 20);
+  if (!force && used == last_mb)
+    return;
+  last = now;
+  last_mb = used;
+  unsigned game = (unsigned)(g_game_bytes >> 20), peak = (unsigned)(g_game_peak >> 20);
+  debugPrintf("[mem] heap in use %u MB, free %u MB; the game's own allocations %u MB (peak %u), "
+              "the rest (GPU buffers, textures in Mesa, runtime, FMOD) %u MB\n",
+              used, (unsigned)(mi.fordblks >> 20), game, peak, used > game ? used - game : 0);
+}
 
 static void alloc_failed(const char *fn, size_t n, size_t m, void *from) {
   if (g_alloc_fails++ >= 16)
@@ -48,11 +81,13 @@ static void alloc_failed(const char *fn, size_t n, size_t m, void *from) {
               (unsigned)(mi.fordblks >> 20));
   if (m)
     debugPrintf("[mem]   (second argument %u)\n", (unsigned)m);
+  wb_mem_report(1);
   log_flush_ring();
 }
 
 static void *wb_malloc(size_t n) {
   void *p = malloc(n);
+  count(p, 1);
   if (!p && n)
     alloc_failed("malloc", n, 0, __builtin_return_address(0));
   return p;
@@ -60,22 +95,34 @@ static void *wb_malloc(size_t n) {
 
 static void *wb_calloc(size_t n, size_t m) {
   void *p = calloc(n, m);
+  count(p, 1);
   if (!p && n && m)
     alloc_failed("calloc", n, m, __builtin_return_address(0));
   return p;
 }
 
 static void *wb_realloc(void *old, size_t n) {
+  int64_t was = old ? (int64_t)malloc_usable_size(old) : 0;
   void *p = realloc(old, n);
+  if (p || !n) {
+    __atomic_add_fetch(&g_game_bytes, -was, __ATOMIC_RELAXED);
+    count(p, 1);
+  }
   if (!p && n)
     alloc_failed("realloc", n, 0, __builtin_return_address(0));
   return p;
+}
+
+static void wb_free(void *p) {
+  count(p, -1);
+  free(p);
 }
 
 static const DynLibFunction k_game_imports[] = {
     {"malloc", (uintptr_t)wb_malloc},
     {"calloc", (uintptr_t)wb_calloc},
     {"realloc", (uintptr_t)wb_realloc},
+    {"free", (uintptr_t)wb_free},
 };
 
 const DynLibFunction *port_module_imports(const char *module, int *count) {

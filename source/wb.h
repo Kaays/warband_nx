@@ -57,6 +57,11 @@ void wb_gltrace_poll(void);
 uintptr_t wb_gltrace_wrap(const char *name, uintptr_t real); /* 0: not wrapped */
 void wb_gltrace_note_source(unsigned shader, const char *src);
 
+/* ---------------------------------------------------------- wb_libc.c */
+/* [mem] the heap's use and the game's share (every 20 s when it changed;
+ * force: now). */
+void wb_mem_report(int force);
+
 /* ---------------------------------------------------------- wb_obb.c */
 /* Setup step: each OBB (a FAT image) extracted into its folder, once. */
 void wb_setup_obb(RtSetupCtx *ctx);
