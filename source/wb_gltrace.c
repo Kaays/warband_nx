@@ -105,6 +105,42 @@ static void (*r_glVertexAttribPointer)(GLuint, GLint, GLenum, GLboolean, GLsizei
 static void (*r_glBindFramebuffer)(GLenum, GLuint);
 static void (*r_glClear)(GLbitfield);
 static void (*r_glGenerateMipmap)(GLenum);
+static GLint (*r_glGetUniformLocation)(GLuint, const GLchar *);
+static void (*r_glUniform1i)(GLint, GLint);
+static void (*r_glUniform1iv)(GLint, GLsizei, const GLint *);
+
+/* Integer uniforms, by (program, location): their names and the values last
+ * set. The game's vertex lighting loops over `iLightPointCount` (shared_vs
+ * .glsl): an absurd count there keeps the GPU busy for minutes. */
+#define UNI_SLOTS 4096
+typedef struct {
+  GLuint prog;
+  GLint loc;
+  char name[40];
+  int8_t n;    /* values known */
+  uint8_t told;
+  GLint v[4];
+} Uni;
+static Uni g_uni[UNI_SLOTS];
+
+static Uni *uni_slot(GLuint prog, GLint loc, int create) {
+  if (!prog || loc < 0)
+    return NULL;
+  uint32_t h = ((uint32_t)prog * 2654435761u ^ (uint32_t)loc * 40503u) & (UNI_SLOTS - 1);
+  for (int i = 0; i < UNI_SLOTS; i++, h = (h + 1) & (UNI_SLOTS - 1)) {
+    Uni *u = &g_uni[h];
+    if (u->prog == prog && u->loc == loc)
+      return u;
+    if (!u->prog) {
+      if (!create)
+        return NULL;
+      u->prog = prog;
+      u->loc = loc;
+      return u;
+    }
+  }
+  return NULL;
+}
 
 static int ok_id(GLuint id) { return id > 0 && id < MAX_OBJ; }
 
@@ -172,6 +208,18 @@ static void print_attribs(GLuint prog) {
       debugPrintf("[gltrace]     attribute %d: buffer %u (%u bytes), offset %u, %d x 0x%x, stride %d\n", i,
                   (unsigned)a->buf, ok_id(a->buf) ? (unsigned)g_buf_size[a->buf] : 0u, (unsigned)a->off,
                   (int)a->size, (unsigned)a->type, (int)a->stride);
+  }
+}
+
+static void print_int_uniforms(GLuint prog) {
+  for (int i = 0; i < UNI_SLOTS; i++) {
+    Uni *u = &g_uni[i];
+    if (u->prog != prog || !u->n || !u->name[0] || !strncmp(u->name, "tex", 3))
+      continue;
+    debugPrintf("[gltrace]     int uniform %s = %d", u->name, (int)u->v[0]);
+    for (int k = 1; k < u->n; k++)
+      debugPrintf(", %d", (int)u->v[k]);
+    debugPrintf("\n");
   }
 }
 
@@ -305,6 +353,7 @@ static void check_draw(Op *o, void *from) {
     g_progs[o->prog].overrun_told = 1;
     report("a draw reaching past the vertices its buffers hold", o, from);
     print_attribs(o->prog);
+    print_int_uniforms(o->prog);
     log_flush_ring();
   }
 }
@@ -469,6 +518,46 @@ static void w_glBindFramebuffer(GLenum t, GLuint f) {
   r_glBindFramebuffer(t, f);
 }
 
+static GLint w_glGetUniformLocation(GLuint p, const GLchar *name) {
+  GLint loc = r_glGetUniformLocation(p, name);
+  Uni *u = uni_slot(p, loc, 1);
+  if (u && name && !u->name[0]) {
+    strncpy(u->name, name, sizeof u->name - 1);
+    u->name[sizeof u->name - 1] = 0;
+  }
+  return loc;
+}
+
+static void uni_set(GLint loc, GLsizei n, const GLint *v, void *from) {
+  Uni *u = uni_slot(g_prog, loc, 1);
+  if (!u)
+    return;
+  u->n = (int8_t)(n < 4 ? n : 4);
+  for (int k = 0; k < u->n; k++)
+    u->v[k] = v[k];
+  for (int k = 0; k < u->n; k++)
+    if ((v[k] < 0 || v[k] > 64) && !u->told && g_reports > 0) {
+      u->told = 1;
+      g_reports--;
+      debugPrintf("[gltrace] program %u's int uniform %s (location %d) set to %d (from %p)\n", (unsigned)g_prog,
+                  u->name[0] ? u->name : "?", (int)loc, (int)v[k], from);
+      dump_prog(g_prog);
+      log_flush_ring();
+      break;
+    }
+}
+
+static void w_glUniform1i(GLint loc, GLint v) {
+  uni_set(loc, 1, &v, __builtin_return_address(0));
+  r_glUniform1i(loc, v);
+}
+
+static void w_glUniform1iv(GLint loc, GLsizei n, const GLint *v) {
+  if (v && n > 0)
+    uni_set(loc, n, v, __builtin_return_address(0));
+  r_glUniform1iv(loc, n, v);
+}
+
 /* ------------------------------------------------------ runtime callbacks */
 uintptr_t port_gl_wrap(const char *name, uintptr_t real) {
   g_mode = g_wb_cfg.gl_trace;
@@ -481,7 +570,8 @@ uintptr_t port_gl_wrap(const char *name, uintptr_t real) {
   }
   W(glDrawElements) W(glDrawArrays) W(glUseProgram) W(glShaderSource) W(glAttachShader)
   W(glLinkProgram) W(glBindBuffer) W(glBufferData) W(glDeleteBuffers) W(glVertexAttribPointer)
-  W(glBindFramebuffer) W(glClear) W(glGenerateMipmap)
+  W(glBindFramebuffer) W(glClear) W(glGenerateMipmap) W(glGetUniformLocation) W(glUniform1i)
+  W(glUniform1iv)
 #undef W
   return 0;
 }
@@ -533,6 +623,7 @@ void wb_gltrace_poll(void) {
                 (unsigned long long)((now - busy) / 1000000), (unsigned)g_log[g_cur].frame);
     print_op("  ", &o);
     print_attribs(o.prog);
+    print_int_uniforms(o.prog);
     dump_prog(o.prog);
     dump_frame(&g_log[g_cur], "this");
     log_flush_ring();
