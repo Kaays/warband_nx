@@ -311,6 +311,76 @@ static void w_glGenerateMipmap(GLenum t) {
   v_glGenerateMipmap(t);
 }
 
+/* ------------------------------------------------ swaps with nothing new
+ * Now and then the game calls eglSwapBuffers for a frame in which it drew
+ * nothing to the screen (its directx thread runs a frame of render-target
+ * work only). On the Tegra that showed the last picture again; here the
+ * window has three buffers, and the one that comes up holds the picture of
+ * three frames before. Hardware 2026-12-13 (videos, riding on a
+ * battlefield): a frame identical to the one three before it, between two
+ * new ones -- the view jumping back for an instant. So the screen's draws
+ * are counted (glDrawArrays / glDrawElements / glClear while framebuffer 0
+ * is bound), and a swap after none is not made: the last picture stays up,
+ * as on the Tegra. */
+static void (*s_glBindFramebuffer)(GLenum, GLuint);
+static void (*s_glDrawArrays)(GLenum, GLint, GLsizei);
+static void (*s_glDrawElements)(GLenum, GLsizei, GLenum, const void *);
+static void (*s_glClear)(GLbitfield);
+static GLuint g_fb_bound;
+static unsigned g_screen_draws;
+static unsigned long g_swaps_skipped, g_swaps;
+
+static void w2_glBindFramebuffer(GLenum t, GLuint fb) {
+  if (t == GL_FRAMEBUFFER)
+    g_fb_bound = fb;
+  s_glBindFramebuffer(t, fb);
+}
+static void w2_glDrawArrays(GLenum m, GLint first, GLsizei n) {
+  if (!g_fb_bound)
+    g_screen_draws++;
+  s_glDrawArrays(m, first, n);
+}
+static void w2_glDrawElements(GLenum m, GLsizei n, GLenum t, const void *idx) {
+  if (!g_fb_bound)
+    g_screen_draws++;
+  s_glDrawElements(m, n, t, idx);
+}
+static void w2_glClear(GLbitfield mask) {
+  if (!g_fb_bound)
+    g_screen_draws++;
+  s_glClear(mask);
+}
+
+unsigned b_eglSwapBuffers(void *dpy, void *surf); /* gl_mesa.c */
+
+/* libMBExpMobile.so's eglSwapBuffers (wb_libc.c). */
+unsigned wb_eglSwapBuffers(void *dpy, void *surf) {
+  g_swaps++;
+  if (!g_screen_draws && s_glDrawElements && !wb_video_busy()) {
+    if (++g_swaps_skipped <= 8 || g_swaps_skipped % 100 == 0)
+      debugPrintf("[gl] swap %lu: nothing drawn to the screen since the last one -- not presented "
+                  "(%lu so far)\n", g_swaps, g_swaps_skipped);
+    return 1;
+  }
+  g_screen_draws = 0;
+  return b_eglSwapBuffers(dpy, surf);
+}
+
+static uintptr_t screen_wrap(const char *name, uintptr_t real) {
+#define SW(fn)                                                                                                         \
+  if (!strcmp(name, #fn)) {                                                                                            \
+    uintptr_t next = wb_gltrace_wrap(name, real);                                                                      \
+    s_##fn = (void *)(next ? next : real);                                                                             \
+    return (uintptr_t)w2_##fn;                                                                                         \
+  }
+  SW(glBindFramebuffer)
+  SW(glDrawArrays)
+  SW(glDrawElements)
+  SW(glClear)
+#undef SW
+  return 0;
+}
+
 static uintptr_t video_wrap(const char *name, uintptr_t real) {
 #define VW(fn)                                                                                                         \
   if (!strcmp(name, #fn)) {                                                                                            \
@@ -345,6 +415,9 @@ uintptr_t port_gl_wrap(const char *name, uintptr_t real) {
   }
   if (real && !strncmp(name, "gl", 2)) {
     uintptr_t v = video_wrap(name, real);
+    if (v)
+      return v;
+    v = screen_wrap(name, real);
     if (v)
       return v;
   }

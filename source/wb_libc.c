@@ -330,7 +330,10 @@ static long wb_ftell(void *f) {
   return b_ftell(f);
 }
 
+unsigned wb_eglSwapBuffers(void *dpy, void *surf); /* wb_gl.c */
+
 static const DynLibFunction k_game_imports[] = {
+    {"eglSwapBuffers", (uintptr_t)wb_eglSwapBuffers},
     {"malloc", (uintptr_t)wb_malloc},
     {"calloc", (uintptr_t)wb_calloc},
     {"realloc", (uintptr_t)wb_realloc},

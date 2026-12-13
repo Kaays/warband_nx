@@ -100,6 +100,8 @@ void wb_video_at_swap(void);
 /* On the GL thread, from the game's other wrapped GL calls (shaders,
  * uploads): a due picture shown between them. */
 void wb_video_poll(void);
+/* The film or the spinner still running (wb_gl.c presents every swap then). */
+int wb_video_busy(void);
 
 /* wb_input.c: ZL + ZR held (the UI thread's last poll). */
 extern volatile int g_wb_map_fast;

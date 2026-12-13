@@ -696,6 +696,9 @@ static void spin_poll(void) {
   glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fbo);
 }
 
+/* The film or the spinner owns the screen's swaps for now. */
+int wb_video_busy(void) { return g_state == V_REQUESTED || g_state == V_PLAYING || g_state == V_SPIN; }
+
 void wb_video_poll(void) {
   if (g_state == V_REQUESTED || g_state == V_PLAYING)
     service(0);
