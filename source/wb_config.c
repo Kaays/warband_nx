@@ -101,6 +101,9 @@ static const CfgOpt k_opts[] = {
     {"performance", "gpu_mhz", "stock",
      "GPU clock: stock (the console's: 307 in handheld), 384 or 460.",
      CFG_CHOICE, "stock,384,460", &g_wb_cfg.gpu_mhz, 0, 0, 0, 0},
+    {"performance", "ram_mhz", "stock",
+     "RAM clock: stock (the console's: 1331 in handheld, 1600 docked) or 1600.",
+     CFG_CHOICE, "stock,1600", &g_wb_cfg.ram_mhz, 0, 0, 0, 0},
     {"debug", "profile", "false",
      "For performance reports: where the game's busy threads spend their CPU,\n"
      "# in debug.log every 30 s ([prof] lines).",

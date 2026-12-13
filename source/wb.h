@@ -21,6 +21,7 @@ typedef struct {
   int gl_trace;       /* [debug] gl_trace: 0 off, 1 frames, 2 draws (wb_gltrace.c) */
   int cpu_mhz;        /* [performance] cpu_mhz: index, 0 = the system's (wb_clock.c) */
   int gpu_mhz;        /* [performance] gpu_mhz: index, 0 = the system's */
+  int ram_mhz;        /* [performance] ram_mhz: index, 0 = the system's */
   int profile;        /* [debug] profile (wb_prof.c) */
   int intro_video;    /* [display] intro_video (wb_video.c) */
   int button_layout;  /* [controls] button_layout: 0 port (B jump, A drop), 1 the game's */

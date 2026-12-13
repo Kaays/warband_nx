@@ -7,7 +7,7 @@
 #---------------------------------------------------------------------------------
 TARGET               := warband_nx
 PORT_NPDM_PROGRAM_ID := 0x01000000000010C8
-PORT_NPDM_VERSION    := 0.1.0
+PORT_NPDM_VERSION    := 1.0.0
 # The main thread is Android's UI thread here (input, HOME/sleep); the game
 # runs on its own android_main thread.
 PORT_NPDM_MAIN_STACK := 0x200000
