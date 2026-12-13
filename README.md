@@ -20,7 +20,8 @@ GLES through Mesa, sound, controllers, files. The only port-specific code is in 
 
 - **Version:** 1.0.0. The full campaign is playable at the console's stock clocks.
 - **Languages:** English, English (UK), German, French, Spanish, Polish, Czech, Hungarian, Turkish.
-- **Tested on:** Switch Lite (handheld). Docked play at 1080p is supported, but less tested.
+- **Tested on:** Switch Lite (handheld), firmware 23.0.1, Atmosphère 1.12.2. Docked play at 1080p is supported,
+  but less tested.
 
 ---
 
@@ -46,7 +47,8 @@ build it stops at start and shows a message naming the file it expected.
 
 ### What you need
 
-- A Switch running **Atmosphère** custom firmware, with 32-bit homebrew support.
+- A Switch running **Atmosphère** custom firmware: a version that supports your firmware (tested: Atmosphère 1.12.2
+  on firmware 23.0.1). The port itself has no firmware-specific requirement. Keep sphaira up to date too.
 - [sphaira](https://github.com/ITotalJustice/sphaira), to install the HOME-menu forwarder. **The game only runs
   from its own HOME-menu icon (a forwarder)**, not from the homebrew menu or the album.
 - Your own **Warband 1.071 Tegra APK** and its **two OBB files**, copied as they are (do not extract them).
