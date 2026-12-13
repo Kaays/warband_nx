@@ -45,6 +45,9 @@ in the game's controls menu stay as you set them.
 **Some screens need the touch screen.** The port has no on-screen cursor: a few buttons the gamepad cannot
 reach (for example *Next page* on the banner choice at the start) are tapped. Handheld only for those.
 
+With [SaltyNX](https://github.com/masagrator/SaltyNX) installed, Status Monitor's FPS counter works: the port
+reports its frames to SaltyNX itself (`saltynx = false` in `config.ini` turns that off).
+
 The intro video plays at start (+, A or B skips it; `intro_video = false` turns it off).
 
 ## Build
@@ -65,7 +68,8 @@ tools/setup_deps.sh          # once: libnx32, Mesa and FFmpeg (--no-video: witho
 - `source/wb_obb.c`, `source/wb_fat.c`: the OBBs extracted once; the OBB mount API answered with those folders.
 - `source/wb_jni.c`: the Java side (license, OBB paths, screen size, keyboard, intro video).
 - `source/wb_video.c`: the intro video (`res/raw/mf_tegra.mp4`, unpacked from the APK) with FFmpeg.
-- `source/wb_keys.c`: the battle buttons (`game_keys`).
+- `source/wb_keys.c`: the battle buttons (`game_keys`), ZL + ZR on the map.
+- `source/wb_saltynx.c`: the frame rate for SaltyNX / Status Monitor (the protocol as in NaGaa95's hl2_nx).
 - FMOD Ex plays through the runtime's OpenSL ES.
 
 ## Legal

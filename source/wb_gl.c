@@ -362,5 +362,6 @@ void port_gl_after_swap(uint32_t frame) {
     dcr_boost_first_picture();
   dcr_boost_launch_tick();
   wb_fps_frame();
+  wb_saltynx_frame();
   wb_gltrace_after_swap(frame);
 }

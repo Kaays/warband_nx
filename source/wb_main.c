@@ -259,6 +259,7 @@ void port_focus_gained(void) {
 
 void wb_leave(const char *why) {
   debugPrintf("[wb] leaving: %s\n", why);
+  wb_saltynx_stop();
   wb_clock_restore();
   rt_request_exit();
   log_flush_ring();
@@ -308,6 +309,7 @@ void port_run(void) {
   dcr_watchdog_start();
 
   wb_prof_start();
+  wb_saltynx_start();
   debugPrintf("[wb] UI loop\n");
   while (!rt_exit_requested() && appletMainLoop()) {
     rt_applet_poll();

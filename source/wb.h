@@ -25,6 +25,7 @@ typedef struct {
   int profile;        /* [debug] profile (wb_prof.c) */
   int intro_video;    /* [display] intro_video (wb_video.c) */
   int button_layout;  /* [controls] button_layout: 0 port (B jump, A drop), 1 the game's */
+  int saltynx;        /* [display] saltynx: frame rate to SaltyNX (wb_saltynx.c) */
   int map_fast;       /* [controls] map_fast_forward: the map's time x this with ZL+ZR (0 off) */
 } WbConfig;
 extern WbConfig g_wb_cfg;
@@ -112,6 +113,12 @@ void wb_keys_apply(void);
  * runs the map's time [controls] map_fast_forward times as fast while ZL
  * and ZR are held. */
 void wb_keys_patch_map_tick(void);
+
+/* ---------------------------------------------------------- wb_saltynx.c */
+/* Status Monitor's FPS counter: the frames reported to SaltyNX. */
+void wb_saltynx_start(void);
+void wb_saltynx_stop(void);
+void wb_saltynx_frame(void); /* port_gl_after_swap */
 
 /* ---------------------------------------------------------- wb_obb.c */
 /* Setup step: each OBB (a FAT image) extracted into its folder, once. */

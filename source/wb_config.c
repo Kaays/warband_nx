@@ -12,7 +12,7 @@
 void dcr_config_locale(const char *lang, const char *country, int density);
 
 WbConfig g_wb_cfg = {.touch = 1, .obb_keep = 1, .lang = "en", .invert_y = 0, .cpu_mhz = 0,
-                     .intro_video = 1, .map_fast = 4};
+                     .intro_video = 1, .map_fast = 4, .saltynx = 1};
 
 static int g_boost = 1;
 static int g_lang = 0; /* index into k_langs */
@@ -43,6 +43,10 @@ static const CfgOpt k_opts[] = {
     {"display", "show_fps", "false",
      "Frames per second in the top-left corner.",
      CFG_BOOL, NULL, &g_wb_cfg.show_fps, 0, 0, 0, 0},
+    {"display", "saltynx", "true",
+     "Report the frame rate to SaltyNX, for Status Monitor's FPS counter (nothing\n"
+     "# happens without SaltyNX).",
+     CFG_BOOL, NULL, &g_wb_cfg.saltynx, 0, 0, 0, 0},
     {"display", "intro_video", "true",
      "The intro video at start (+, A or B skips it).",
      CFG_BOOL, NULL, &g_wb_cfg.intro_video, 0, 0, 0, 0},
