@@ -77,8 +77,8 @@ void wb_fps_draw(void);  /* just before the present, on the GL thread */
 void wb_perf_poll(void); /* the UI thread: [perf] low frame-rate stretches, [cpu] each minute */
 
 /* ---------------------------------------------------------- wb_libc.c */
-/* [mem] the heap's use and the game's share (every 20 s when it changed;
- * force: now). */
+/* [mem] the game's allocations and the heap's top (every 60 s when they
+ * changed; force: now). Cheap: no mallinfo(). */
 void wb_mem_report(int force);
 
 /* ---------------------------------------------------------- wb_lang.c */
@@ -89,10 +89,15 @@ const char *wb_lang_redirect(const char *path, const char *mode);
 /* ---------------------------------------------------------- wb_video.c */
 /* Setup step: res/raw/mf_tegra.mp4 out of the APK to videos/, once. */
 void wb_setup_video(RtSetupCtx *ctx);
-/* MBNativeActivity.play_intro_video: noted; played at the next swap. */
+/* MBNativeActivity.play_intro_video: noted; it starts at the GL thread's
+ * next wrapped call. */
 void wb_video_request(void);
-/* port_gl_before_swap, on the GL thread: plays a requested video. */
+/* On the GL thread, from the game's swap: the film's current picture over
+ * the game's frame while it plays. */
 void wb_video_at_swap(void);
+/* On the GL thread, from the game's other wrapped GL calls (shaders,
+ * uploads): a due picture shown between them. */
+void wb_video_poll(void);
 
 /* ---------------------------------------------------------- wb_keys.c */
 /* The battle buttons moved (A drops the weapon, B jumps, X uses, Y kicks)

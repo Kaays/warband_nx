@@ -32,6 +32,7 @@
 #include <stdio.h>
 #include <strings.h>
 #include <switch.h>
+#include <unistd.h>
 
 #include "dcr_boost.h"
 
@@ -60,23 +61,32 @@ static void count(void *p, int sign) {
     g_game_peak = now;
 }
 
-/* The UI thread, now and then: the heap's use, the game's share of it. */
+/* The UI thread, now and then: the game's own allocations and how far the
+ * heap has grown. No mallinfo() here: it walks newlib's free lists under
+ * the malloc lock, 100+ ms on this heap, and every thread of the game that
+ * allocates meanwhile waits. Hardware 2026-12-13: a hitch of 120 ms every
+ * 20 s, and -- the old check only moved its 20 s clock when the number
+ * changed -- with the use steady, a mallinfo() on every pass of the UI loop:
+ * a core at 90+% and the game crawling until the use moved again.
+ * Only a failed allocation still asks mallinfo() (alloc_failed). */
 void wb_mem_report(int force) {
   static uint64_t last;
-  static unsigned last_mb;
+  static unsigned last_game, last_top;
   uint64_t now = armTicksToNs(armGetSystemTick());
-  if (!force && now < last + 20000000000ull)
-    return;
-  struct mallinfo mi = mallinfo();
-  unsigned used = (unsigned)(mi.uordblks >> 20);
-  if (!force && used == last_mb)
+  if (!force && now < last + 60000000000ull)
     return;
   last = now;
-  last_mb = used;
+  extern char *fake_heap_start;
+  char *brk = (char *)sbrk(0);
+  unsigned top = brk != (char *)-1 && brk > fake_heap_start ? (unsigned)((brk - fake_heap_start) >> 20) : 0;
   unsigned game = (unsigned)(g_game_bytes >> 20), peak = (unsigned)(g_game_peak >> 20);
-  debugPrintf("[mem] heap in use %u MB, free %u MB; the game's own allocations %u MB (peak %u), "
-              "the rest (GPU buffers, textures in Mesa, runtime, FMOD) %u MB\n",
-              used, (unsigned)(mi.fordblks >> 20), game, peak, used > game ? used - game : 0);
+  if (!force && game == last_game && top == last_top)
+    return;
+  last_game = game;
+  last_top = top;
+  debugPrintf("[mem] the game's own allocations %u MB (peak %u); the heap has grown to %u MB "
+              "(the rest: GPU buffers, Mesa, runtime, FMOD, free blocks)\n",
+              game, peak, top);
 }
 
 static void alloc_failed(const char *fn, size_t n, size_t m, void *from) {

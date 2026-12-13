@@ -106,6 +106,7 @@ static char *fix_loop_counters(const char *src, int *count) {
 }
 
 static void w_glShaderSource(GLuint sh, GLsizei n, const GLchar *const *str, const GLint *lens) {
+  wb_video_poll();
   size_t total = 0;
   for (GLsizei i = 0; i < n; i++)
     if (str[i])
@@ -273,6 +274,62 @@ static void w_glFramebufferRenderbuffer(GLenum t, GLenum a, GLenum rt, GLuint rb
   check_fb("a renderbuffer attached", __builtin_return_address(0));
 }
 
+/* The intro video plays between the game's GL calls while it starts
+ * (wb_video.c): these are the calls its GL thread makes then. Each goes on
+ * to what gl_trace makes of it (the function itself when that is off). */
+static void (*v_glCompileShader)(GLuint);
+static void (*v_glLinkProgram)(GLuint);
+static void (*v_glTexImage2D)(GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void *);
+static void (*v_glCompressedTexImage2D)(GLenum, GLint, GLenum, GLsizei, GLsizei, GLint, GLsizei, const void *);
+static void (*v_glBufferData)(GLenum, GLsizeiptr, const void *, GLenum);
+static void (*v_glGenerateMipmap)(GLenum);
+
+static void w_glCompileShader(GLuint s) {
+  wb_video_poll();
+  v_glCompileShader(s);
+}
+static void w_glLinkProgram(GLuint p) {
+  wb_video_poll();
+  v_glLinkProgram(p);
+}
+static void w_glTexImage2D(GLenum t, GLint l, GLint ifmt, GLsizei w, GLsizei h, GLint b, GLenum f, GLenum ty,
+                           const void *d) {
+  wb_video_poll();
+  v_glTexImage2D(t, l, ifmt, w, h, b, f, ty, d);
+}
+static void w_glCompressedTexImage2D(GLenum t, GLint l, GLenum ifmt, GLsizei w, GLsizei h, GLint b, GLsizei n,
+                                     const void *d) {
+  wb_video_poll();
+  v_glCompressedTexImage2D(t, l, ifmt, w, h, b, n, d);
+}
+static void w_glBufferData(GLenum t, GLsizeiptr n, const void *d, GLenum u) {
+  wb_video_poll();
+  v_glBufferData(t, n, d, u);
+}
+static void w_glGenerateMipmap(GLenum t) {
+  wb_video_poll();
+  v_glGenerateMipmap(t);
+}
+
+static uintptr_t video_wrap(const char *name, uintptr_t real) {
+#define VW(fn)                                                                                                         \
+  if (!strcmp(name, #fn)) {                                                                                            \
+    uintptr_t next = wb_gltrace_wrap(name, real);                                                                      \
+    if (!next)                                                                                                         \
+      next = real;                                                                                                     \
+    v_##fn = (void *)next;                                                                                             \
+    return (uintptr_t)w_##fn;                                                                                          \
+  }
+  VW(glCompileShader)
+  VW(glLinkProgram)
+  VW(glTexImage2D)
+  VW(glCompressedTexImage2D)
+  VW(glBufferData)
+  VW(glGenerateMipmap)
+#undef VW
+  return 0;
+}
+
 uintptr_t port_gl_wrap(const char *name, uintptr_t real) {
   if (real && !strcmp(name, "glShaderSource")) {
     r_glShaderSource = (void *)real;
@@ -285,6 +342,11 @@ uintptr_t port_gl_wrap(const char *name, uintptr_t real) {
   if (real && !strcmp(name, "glFramebufferRenderbuffer")) {
     r_glFramebufferRenderbuffer = (void *)real;
     return (uintptr_t)w_glFramebufferRenderbuffer;
+  }
+  if (real && !strncmp(name, "gl", 2)) {
+    uintptr_t v = video_wrap(name, real);
+    if (v)
+      return v;
   }
   return wb_gltrace_wrap(name, real);
 }

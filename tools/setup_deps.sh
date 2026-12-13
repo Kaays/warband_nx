@@ -14,7 +14,8 @@
 #      Skipped when portlibs32/lib/libEGL.a exists.
 #   3. FFmpeg   n6.1.2, only the MP4 demuxer and the H.264, MPEG-4 and AAC
 #      decoders (tools/build_ffmpeg.sh) -> portlibs32/. Skipped when
-#      portlibs32/lib/libavcodec.a exists.
+#      portlibs32/lib/libavcodec.a and its .ffmpeg-build stamp exist (a build
+#      from before the stamp, without NEON, is redone).
 #
 # Everything is compiled in the AArch32 toolchain container
 # (ghcr.io/vita2hos/devcontainer/vita2hos, DCR_TOOLCHAIN_IMAGE for another), so
@@ -97,8 +98,8 @@ fi
 # 3. FFmpeg -------------------------------------------------------------------
 if [ "$VIDEO" = 0 ]; then
   say "FFmpeg: skipped (--no-video): the game is told each video finished at once"
-elif [ -f "$HERE/portlibs32/lib/libavcodec.a" ]; then
-  say "FFmpeg: portlibs32/ already has it"
+elif [ -f "$HERE/portlibs32/lib/libavcodec.a" ] && [ -f "$HERE/portlibs32/lib/.ffmpeg-build" ]; then
+  say "FFmpeg: portlibs32/ already has it ($(cat "$HERE/portlibs32/lib/.ffmpeg-build"))"
 else
   say "FFmpeg: building the video decoders"
   DCR_LIBNX32="$LIBNX32" DCR_TOOLCHAIN_IMAGE="$IMAGE" "$HERE/tools/build_ffmpeg.sh"

@@ -16,24 +16,40 @@ cd "$B"
 #
 # configure links small test programs: the same specs as the port (libnx's
 # crt0 and newlib), so each probe sees what the real link will.
-/work/build-ffmpeg/src/configure \
-  --prefix="$PREFIX" \
-  --enable-cross-compile --cross-prefix=arm-none-eabi- \
-  --arch=arm --target-os=none \
-  --extra-cflags="$ARCH -fno-short-enums -O2 -ffunction-sections -fdata-sections -D__SWITCH__ -isystem $NX/include" \
-  --extra-ldflags="$ARCH -Wl,-z,notext -specs=$NX/switch32.specs -L$NX/lib" \
-  --extra-libs="-lnx -lm" \
-  --enable-static --disable-shared \
-  --disable-autodetect --disable-everything \
-  --disable-programs --disable-doc --disable-debug \
-  --disable-network --disable-avdevice --disable-swscale --disable-swresample \
-  --disable-postproc --disable-avfilter \
-  --disable-asm --disable-runtime-cpudetect --disable-pthreads \
-  --enable-protocol=file \
-  --enable-demuxer=mov \
-  --enable-decoder=h264,mpeg4,aac \
-  --enable-parser=h264,mpeg4video,aac
+# NEON first (FFmpeg's ARM assembly: the H.264 decoder's IDCT, motion
+# compensation and loop filter, two to three times the C speed on the
+# A57; hardware 2026-12-13: without it a third of the intro video's
+# pictures came late). Should the toolchain's assembler refuse it, the
+# plain C build as before.
+configure_ffmpeg() {
+  /work/build-ffmpeg/src/configure \
+    --prefix="$PREFIX" \
+    --enable-cross-compile --cross-prefix=arm-none-eabi- \
+    --arch=arm --target-os=none \
+    --extra-cflags="$ARCH -fno-short-enums -O2 -ffunction-sections -fdata-sections -D__SWITCH__ -isystem $NX/include" \
+    --extra-ldflags="$ARCH -Wl,-z,notext -specs=$NX/switch32.specs -L$NX/lib" \
+    --extra-libs="-lnx -lm" \
+    --enable-static --disable-shared \
+    --disable-autodetect --disable-everything \
+    --disable-programs --disable-doc --disable-debug \
+    --disable-network --disable-avdevice --disable-swscale --disable-swresample \
+    --disable-postproc --disable-avfilter \
+    --disable-runtime-cpudetect --disable-pthreads \
+    --enable-protocol=file \
+    --enable-demuxer=mov \
+    --enable-decoder=h264,mpeg4,aac \
+    --enable-parser=h264,mpeg4video,aac \
+    "$@"
+}
 
-make -j"$(nproc)"
+KIND=neon
+if ! { configure_ffmpeg --enable-asm --enable-neon --disable-thumb && make -j"$(nproc)"; }; then
+  echo "build_ffmpeg_in.sh: the NEON build failed; building without assembly" >&2
+  KIND=c
+  rm -rf "$B"; mkdir -p "$B"; cd "$B"
+  configure_ffmpeg --disable-asm
+  make -j"$(nproc)"
+fi
 make install
-echo "build_ffmpeg_in.sh: installed into portlibs32/ ($(ls "$PREFIX"/lib/libav*.a | tr '\n' ' '))"
+echo "$KIND" > "$PREFIX/lib/.ffmpeg-build"
+echo "build_ffmpeg_in.sh: installed into portlibs32/, $KIND ($(ls "$PREFIX"/lib/libav*.a | tr '\n' ' '))"

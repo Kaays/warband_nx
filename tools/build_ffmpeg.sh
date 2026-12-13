@@ -2,8 +2,8 @@
 # build_ffmpeg.sh -- a small FFmpeg for the intro video, built for AArch32
 # (libnx32) in the same toolchain image as the port, installed into
 # portlibs32/ next to mesa32's files. Only what the videos need: the MP4
-# demuxer, the H.264, MPEG-4 and AAC decoders; no programs, no asm, no
-# threads, nothing autodetected.
+# demuxer, the H.264, MPEG-4 and AAC decoders, with NEON (plain C if the
+# assembler refuses it); no programs, no threads, nothing autodetected.
 #
 #   tools/build_ffmpeg.sh          (from the port folder; once)
 #   ./build.sh clean && ./build.sh (the port then links it: WB_VIDEO=1)
