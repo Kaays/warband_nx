@@ -142,7 +142,8 @@ static int is_save(const char *path, const char *mode) {
 }
 
 static void *wb_fopen(const char *path, const char *mode) {
-  void *f = b_fopen(path, mode);
+  const char *lang = wb_lang_redirect(path, mode);
+  void *f = b_fopen(lang ? lang : path, mode);
   if (!f || !is_save(path, mode))
     return f;
   setvbuf((FILE *)f, NULL, _IOFBF, SAVE_BUF);

@@ -125,6 +125,54 @@ static void set_game_language(void) {
   debugPrintf("[wb] language: the game starts in \"%s\"\n", lang);
 }
 
+/* The frame limiter. CD3DApplication::Render3DEnvironment waits out the
+ * rest of a short frame by spinning: while the time since the frame began
+ * is under its minimum, DXUtil_Timer(TIMER_GETELAPSEDTIME) again and again
+ * (0xcbd4c..0xcbd88; no sleep). Hardware 2026-12-13 ([prof]): that loop and
+ * the clock reads under it were ~2/3 of the busiest thread's time -- a core
+ * kept busy doing nothing, at the priority of the threads it shares the
+ * cores with (the GL thread, FMOD's). The loop's call goes, through a stub
+ * in get_unicode_char (an export nothing calls), to wb_frame_wait (0.5 ms
+ * asleep) and then to DXUtil_Timer as before. */
+#define WB_SPIN_CALL   0xcbd6cu /* bl DXUtil_Timer, in the spin */
+#define WB_DXTIMER     0xcc8d0u /* DXUtil_Timer(TIMER_COMMAND) */
+#define WB_STUB_AT     0x25471cu /* get_unicode_char: never called */
+
+static volatile uint32_t g_spin_waits;
+
+void wb_frame_wait(void) {
+  g_spin_waits++;
+  svcSleepThread(500000);
+}
+
+static uint32_t arm_branch(uint32_t from, uint32_t to, int link) {
+  return (link ? 0xEB000000u : 0xEA000000u) | (((to - (from + 8)) >> 2) & 0x00FFFFFFu);
+}
+
+static void patch_frame_limiter(void) {
+  uintptr_t base = (uintptr_t)g_wb_mod.load_virtbase;
+  uint32_t *call = (uint32_t *)(base + WB_SPIN_CALL), *stub = (uint32_t *)(base + WB_STUB_AT);
+  if (*call != arm_branch(WB_SPIN_CALL, WB_DXTIMER, 1) || *stub != 0xE92D41F0u) {
+    debugPrintf("[wb] frame limiter: code not as expected (0x%08x 0x%08x); left spinning\n", (unsigned)*call,
+                (unsigned)*stub);
+    return;
+  }
+  uint32_t code[6] = {
+      0xE92D4001u,                                       /* push {r0, lr} */
+      0xE59FC008u,                                       /* ldr  r12, [pc, #8] */
+      0xE12FFF3Cu,                                       /* blx  r12 (wb_frame_wait) */
+      0xE8BD4001u,                                       /* pop  {r0, lr} */
+      arm_branch(WB_STUB_AT + 16, WB_DXTIMER, 0),        /* b    DXUtil_Timer */
+      (uint32_t)(uintptr_t)wb_frame_wait,
+  };
+  uint32_t bl = arm_branch(WB_SPIN_CALL, WB_STUB_AT, 1);
+  if (so_patch_code(stub, code, sizeof code) || so_patch_code(call, &bl, sizeof bl)) {
+    debugPrintf("[wb] frame limiter: patch failed; left spinning\n");
+    return;
+  }
+  debugPrintf("[wb] frame limiter: sleeps instead of spinning\n");
+}
+
 int port_load(const char *apk) {
   dcr_setup_from_apk(apk);
 
@@ -137,6 +185,7 @@ int port_load(const char *apk) {
   load_module(&g_fmod_mod, WB_FMOD_LIB);
   load_module(&g_wb_mod, WB_LIB);
   set_game_language();
+  patch_frame_limiter();
   return 0;
 }
 

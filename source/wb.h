@@ -79,6 +79,11 @@ void wb_perf_poll(void); /* the UI thread: [perf] low frame-rate stretches, [cpu
  * force: now). */
 void wb_mem_report(int force);
 
+/* ---------------------------------------------------------- wb_lang.c */
+/* fopen of the game: the interface's language file it opens first becomes
+ * that file plus the module's own text files (NULL: open path as asked). */
+const char *wb_lang_redirect(const char *path, const char *mode);
+
 /* ---------------------------------------------------------- wb_obb.c */
 /* Setup step: each OBB (a FAT image) extracted into its folder, once. */
 void wb_setup_obb(RtSetupCtx *ctx);
