@@ -84,6 +84,17 @@ int port_cpu_boost_set(int on) {
 
 int wb_clock_owned(void) { return g_have_cpu; }
 
+/* The settings screen changed cpu_mhz / gpu_mhz: the new clocks. */
+void wb_clock_reconfigure(void) {
+  int ci = g_wb_cfg.cpu_mhz, gi = g_wb_cfg.gpu_mhz;
+  g_cpu_want = ci > 0 && ci < (int)(sizeof k_cpu_mhz / sizeof k_cpu_mhz[0]) ? k_cpu_mhz[ci] * 1000000u : 0;
+  uint32_t gpu_before = g_gpu_want;
+  g_gpu_want = gi > 0 && gi < (int)(sizeof k_gpu_mhz / sizeof k_gpu_mhz[0]) ? gpu_hz(k_gpu_mhz[gi]) : 0;
+  if (g_have_gpu && gpu_before && !g_gpu_want && g_gpu_stock)
+    clkrstSetClockRate(&g_gpu, g_gpu_stock); /* back to the console's */
+  apply();
+}
+
 /* Back from the HOME menu / sleep. */
 void wb_clock_resume(void) {
   if (g_have_cpu || g_have_gpu)

@@ -203,6 +203,10 @@ static void patch_shadow_swaps(void) {
 }
 
 int port_load(const char *apk) {
+  if (wb_menu_run()) { /* the settings screen; 1: quit */
+    wb_clock_restore();
+    return 1;
+  }
   dcr_setup_from_apk(apk);
 
   unsigned long crc = 0, size = 0;

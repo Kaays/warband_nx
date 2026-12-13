@@ -74,6 +74,10 @@ static const CfgOpt k_opts[] = {
     {"controls", "touch_screen", "true",
      "The touch screen works in handheld.",
      CFG_BOOL, NULL, &g_wb_cfg.touch, 0, 0, 0, 0},
+    {"launcher", "show_menu", "true",
+     "The settings screen before the game starts. false: the game starts at once\n"
+     "# (hold L or R while it starts to open the screen).",
+     CFG_BOOL, NULL, NULL, 0, 0, 0, 0},
     CFG_ROW_BOOST("CPU at 1785 MHz while the game loads (frames over 50 ms), normal otherwise.",
                   &g_boost),
     CFG_ROW_GL_SELFTEST(NULL),

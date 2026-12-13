@@ -25,6 +25,14 @@ sdmc:/switch/warband_nx/
 The first start extracts the OBBs (FAT images) into `obb/main/` and `obb/patch/` with a progress bar. With
 `keep_obb_files = false` in `config.ini` the OBB files are emptied afterwards to free about 800 MB.
 
+## Settings screen
+
+Before the game starts, a settings screen: language, resolution, FPS counter, intro video, battle buttons,
+the map's ZL + ZR speed, stick and touch, CPU / GPU clocks, the loading boost, Status Monitor FPS, keeping
+the OBBs. D-pad / left stick to choose, Left / Right or A to change, + to start. The choices go to
+`config.ini` (which can still be edited by hand). `show_menu = false` under `[launcher]` skips the screen;
+holding L or R while the game starts opens it anyway.
+
 ## Controls
 
 The game's own gamepad support does most of it: menus, the map, battles. In battle the port moves four
@@ -69,6 +77,7 @@ tools/setup_deps.sh          # once: libnx32, Mesa and FFmpeg (--no-video: witho
 - `source/wb_jni.c`: the Java side (license, OBB paths, screen size, keyboard, intro video).
 - `source/wb_video.c`: the intro video (`res/raw/mf_tegra.mp4`, unpacked from the APK) with FFmpeg.
 - `source/wb_keys.c`: the battle buttons (`game_keys`), ZL + ZR on the map.
+- `source/wb_menu.c`: the settings screen (the boot console, before setup).
 - `source/wb_saltynx.c`: the frame rate for SaltyNX / Status Monitor (the protocol as in NaGaa95's hl2_nx).
 - FMOD Ex plays through the runtime's OpenSL ES.
 

@@ -67,6 +67,8 @@ void wb_gltrace_note_source(unsigned shader, const char *src);
 
 /* ---------------------------------------------------------- wb_clock.c */
 int wb_clock_owned(void);   /* 1: the CPU clock is ours (clkrst) */
+/* After the settings screen: cpu_mhz / gpu_mhz again. */
+void wb_clock_reconfigure(void);
 void wb_clock_resume(void); /* back from HOME/sleep: the clocks again */
 void wb_clock_restore(void); /* leaving: the system's clocks */
 
@@ -121,6 +123,11 @@ void wb_keys_patch_map_tick(void);
 void wb_saltynx_start(void);
 void wb_saltynx_stop(void);
 void wb_saltynx_frame(void); /* port_gl_after_swap */
+
+/* ---------------------------------------------------------- wb_menu.c */
+/* The settings screen on the boot console, before setup (port_load). 1: the
+ * player chose to quit. */
+int wb_menu_run(void);
 
 /* ---------------------------------------------------------- wb_obb.c */
 /* Setup step: each OBB (a FAT image) extracted into its folder, once. */
