@@ -47,7 +47,8 @@ build it stops at start and shows a message naming the file it expected.
 ### What you need
 
 - A Switch running **Atmosphère** custom firmware, with 32-bit homebrew support.
-- [sphaira](https://github.com/ITotalJustice/sphaira), for the HOME-menu forwarder.
+- [sphaira](https://github.com/ITotalJustice/sphaira), to install the HOME-menu forwarder. **The game only runs
+  from its own HOME-menu icon (a forwarder)**, not from the homebrew menu or the album.
 - Your own **Warband 1.071 Tegra APK** and its **two OBB files**, copied as they are (do not extract them).
 - Enough free space on the SD card for the OBBs **plus** their extracted copy. Set `keep_obb_files = false`
   afterwards to get about 800 MB back.
@@ -66,8 +67,11 @@ build it stops at start and shows a message naming the file it expected.
        └── patch.60.com.taleworlds.mbwarband.obb
    ```
 
-3. Start `warband_nx` from the homebrew menu, or from sphaira's HOME-menu forwarder.
-4. **The first start takes a while.** It unpacks the game's libraries from the APK and extracts both OBBs
+3. **Install the forwarder:** in sphaira, go to *Homebrew → Mount & Blade: Warband → Install Forwarder*.
+   Started from the homebrew menu (album or title override), the NRO only shows these instructions: the
+   32-bit game program has to be installed into its own HOME-menu icon.
+4. Start the new **Mount & Blade: Warband** icon on the HOME menu.
+5. **The first start takes a while.** It unpacks the game's libraries from the APK and extracts both OBBs
    (they are FAT disk images) into `obb/main/` and `obb/patch/`, with a progress bar. Later starts skip this.
 
 Everything the port writes stays in that folder: `config.ini` (the settings), `debug.log` (attach it to bug
