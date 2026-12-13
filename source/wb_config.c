@@ -1,5 +1,6 @@
 /* wb_config.c -- config.ini for Warband (the runtime's INI engine, rt_cfg.c,
  * reads and writes it; this is the table). MIT. */
+#include <stdio.h>
 #include <string.h>
 #include <switch.h>
 
@@ -17,11 +18,19 @@ WbConfig g_wb_cfg = {.touch = 1, .obb_keep = 1, .lang = "en", .invert_y = 0, .cp
 static int g_boost = 1;
 static int g_lang = 0; /* index into k_langs */
 
-/* The languages the game has folders for (languages/ in the patch OBB):
- * English, German, Turkish. auto: the console's language when it is one of
- * them, else English (the Switch has no Turkish: set it here). */
-#define LANG_CHOICES "auto,en,de,tr"
-static const char *const k_langs[] = {"auto", "en", "de", "tr"};
+/* The languages the game has text for (languages/ in the OBBs, and the
+ * module's own under Modules/Native/languages/): English (and its UK
+ * spelling), German, French, Spanish, Polish, Czech, Hungarian, Turkish,
+ * Japanese, Chinese (simplified, traditional). A new config.ini, or one from
+ * an earlier build that said "auto", starts with the console's language when
+ * it is one of them (the Switch has no Polish, Czech, Hungarian or Turkish),
+ * else English. */
+#define LANG_CHOICES "en,engb,de,fr,es,pl,cz,hu,tr,ja,cns,cnt"
+static const char *const k_langs[] = {"en", "engb", "de", "fr", "es", "pl", "cz", "hu", "tr", "ja", "cns", "cnt"};
+/* what AConfiguration tells the game for each: language, country */
+static const char *const k_locale[][2] = {{"en", "US"}, {"en", "GB"}, {"de", "DE"}, {"fr", "FR"},
+                                          {"es", "ES"}, {"pl", "PL"}, {"cs", "CZ"}, {"hu", "HU"},
+                                          {"tr", "TR"}, {"ja", "JP"}, {"zh", "CN"}, {"zh", "TW"}};
 #define BUTTON_CHOICES "port,game"
 
 static const char *system_lang(void) {
@@ -30,8 +39,18 @@ static const char *system_lang(void) {
   const char *r = "en";
   if (R_FAILED(setInitialize()))
     return r;
-  if (R_SUCCEEDED(setGetSystemLanguage(&code)) && R_SUCCEEDED(setMakeLanguage(code, &l)) && l == SetLanguage_DE)
-    r = "de";
+  if (R_SUCCEEDED(setGetSystemLanguage(&code)) && R_SUCCEEDED(setMakeLanguage(code, &l))) {
+    switch (l) {
+    case SetLanguage_JA: r = "ja"; break;
+    case SetLanguage_ENGB: r = "engb"; break;
+    case SetLanguage_FR: case SetLanguage_FRCA: r = "fr"; break;
+    case SetLanguage_DE: r = "de"; break;
+    case SetLanguage_ES: case SetLanguage_ES419: r = "es"; break;
+    case SetLanguage_ZHCN: case SetLanguage_ZHHANS: r = "cns"; break;
+    case SetLanguage_ZHTW: case SetLanguage_ZHHANT: r = "cnt"; break;
+    default: break;
+    }
+  }
   setExit();
   return r;
 }
@@ -40,9 +59,6 @@ static const CfgOpt k_opts[] = {
     CFG_ROW_RESOLUTION("auto",
                        "Rendering resolution: auto (1080 if docked when the game starts, 720 in\n"
                        "# handheld), 1080 or 720."),
-    {"display", "show_fps", "false",
-     "Frames per second in the top-left corner.",
-     CFG_BOOL, NULL, &g_wb_cfg.show_fps, 0, 0, 0, 0},
     {"display", "saltynx", "true",
      "Report the frame rate to SaltyNX, for Status Monitor's FPS counter (nothing\n"
      "# happens without SaltyNX).",
@@ -50,9 +66,9 @@ static const CfgOpt k_opts[] = {
     {"display", "intro_video", "true",
      "The intro video at start (+, A or B skips it).",
      CFG_BOOL, NULL, &g_wb_cfg.intro_video, 0, 0, 0, 0},
-    {"game", "language", "auto",
-     "The language the game starts in: auto (the console's: English or German),\n"
-     "# en, de or tr (Turkish).",
+    {"game", "language", "en",
+     "The game's language: en, engb (English, UK), de, fr, es, pl, cz, hu, tr,\n"
+     "# ja, cns (Chinese, simplified) or cnt (traditional).",
      CFG_CHOICE, LANG_CHOICES, &g_lang, 0, 0, 0, 0},
     {"game", "keep_obb_files", "true",
      "Keep the two OBB files after the first start has extracted them (to\n"
@@ -105,9 +121,9 @@ static const CfgOpt k_opts[] = {
 
 static void apply(void) {
   int nl = (int)(sizeof k_langs / sizeof k_langs[0]);
-  g_wb_cfg.lang = g_lang <= 0 || g_lang >= nl ? system_lang() : k_langs[g_lang];
-  const char *country = !strcmp(g_wb_cfg.lang, "tr") ? "TR" : !strcmp(g_wb_cfg.lang, "de") ? "DE" : "US";
-  dcr_config_locale(g_wb_cfg.lang, country, 0);
+  int li = g_lang < 0 || g_lang >= nl ? 0 : g_lang;
+  g_wb_cfg.lang = k_langs[li];
+  dcr_config_locale(k_locale[li][0], k_locale[li][1], 0);
   debugPrintf("[config] resolution %s, language %s, keep OBBs %s, touch %s%s, boost %s%s\n",
               rt_config_get("display", "resolution"), g_wb_cfg.lang, g_wb_cfg.obb_keep ? "yes" : "no",
               g_wb_cfg.touch ? "on" : "off", g_wb_cfg.invert_y ? ", right stick inverted" : "",
@@ -124,4 +140,18 @@ static const CfgTable k_table = {
     .apply = apply,
 };
 
-void dcr_config_load(void) { rt_config_load(&k_table); }
+/* A new config.ini: the console's language. */
+void port_config_new_file(void) { rt_config_set("game", "language", system_lang()); }
+
+void dcr_config_load(void) {
+  rt_config_load(&k_table);
+  /* an earlier build's "auto" (or anything not in the list) */
+  char v[16], want[8];
+  snprintf(v, sizeof v, "%s", rt_config_get("game", "language"));
+  snprintf(want, sizeof want, "%s", system_lang());
+  int known = 0;
+  for (unsigned i = 0; i < sizeof k_langs / sizeof k_langs[0]; i++)
+    known |= !strcmp(v, k_langs[i]);
+  if (!known && rt_config_set("game", "language", want) == 0 && rt_config_save() == 0)
+    debugPrintf("[config] language \"%s\" is not one of the list: %s (the console's) written\n", v, want);
+}

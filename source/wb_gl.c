@@ -426,7 +426,6 @@ uintptr_t port_gl_wrap(const char *name, uintptr_t real) {
 
 void port_gl_before_swap(void) {
   wb_video_at_swap();
-  wb_fps_draw();
   wb_gltrace_before_swap();
 }
 
@@ -434,7 +433,6 @@ void port_gl_after_swap(uint32_t frame) {
   if (frame == 1)
     dcr_boost_first_picture();
   dcr_boost_launch_tick();
-  wb_fps_frame();
   wb_saltynx_frame();
   wb_gltrace_after_swap(frame);
 }

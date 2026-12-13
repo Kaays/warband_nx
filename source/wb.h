@@ -19,7 +19,6 @@ typedef struct {
   const char *lang;   /* the game's language folder: en, de, tr... */
   int invert_y;       /* right stick up/down inverted */
   int gl_trace;       /* [debug] gl_trace: 0 off, 1 frames, 2 draws (wb_gltrace.c) */
-  int show_fps;       /* [display] show_fps (wb_fps.c) */
   int cpu_mhz;        /* [performance] cpu_mhz: index, 0 = the system's (wb_clock.c) */
   int gpu_mhz;        /* [performance] gpu_mhz: index, 0 = the system's */
   int profile;        /* [debug] profile (wb_prof.c) */
@@ -76,8 +75,6 @@ void wb_clock_restore(void); /* leaving: the system's clocks */
 void wb_prof_start(void); /* [debug] profile: the sampler thread */
 
 /* ---------------------------------------------------------- wb_fps.c */
-void wb_fps_frame(void); /* each presented frame */
-void wb_fps_draw(void);  /* just before the present, on the GL thread */
 void wb_perf_poll(void); /* the UI thread: [perf] low frame-rate stretches, [cpu] each minute */
 
 /* ---------------------------------------------------------- wb_libc.c */

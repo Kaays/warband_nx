@@ -106,7 +106,7 @@ static void load_module(so_module *mod, const char *lib) {
 #define WB_LANG_EN      0x003a3630u /* where that "en" is: pool word + GOT */
 
 static void set_game_language(void) {
-  static char lang[4];
+  static char lang[8];
   const char *want = g_wb_cfg.lang ? g_wb_cfg.lang : "en";
   uintptr_t base = (uintptr_t)g_wb_mod.load_virtbase;
   uint32_t *word = (uint32_t *)(base + WB_LANG_LITERAL);

@@ -3,7 +3,8 @@
 An **unofficial** native Nintendo Switch port of the **32-bit Android (armeabi-v7a) release of Mount & Blade:
 Warband 1.071, NVIDIA Tegra build** (`com.taleworlds.mbwarband`), on the
 [android32](https://github.com/aks796/android32) runtime. **Work in progress:** playable at stock clocks,
-in English, German or Turkish.
+in all of the game's languages (English, English UK, German, French, Spanish, Polish, Czech, Hungarian,
+Turkish, Japanese, Chinese simplified and traditional).
 
 No game code or assets are included. You need your own copy of the game.
 
@@ -27,7 +28,7 @@ The first start extracts the OBBs (FAT images) into `obb/main/` and `obb/patch/`
 
 ## Settings screen
 
-Before the game starts, a settings screen: language, resolution, FPS counter, intro video, battle buttons,
+Before the game starts, a settings screen, in the chosen language: language, resolution, intro video, battle buttons,
 the map's ZL + ZR speed, stick and touch, CPU / GPU clocks, the loading boost, Status Monitor FPS, keeping
 the OBBs. D-pad / left stick to choose, Left / Right or A to change, + to start. The choices go to
 `config.ini` (which can still be edited by hand). `show_menu = false` under `[launcher]` skips the screen;
