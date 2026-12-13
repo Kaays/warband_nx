@@ -38,3 +38,6 @@ include runtime/runtime.mk
 # FFmpeg assumes int-sized enums; devkitARM defaults to short ones. The one
 # file that touches FFmpeg's structs is built like FFmpeg (wb_video_ff.h).
 $(BUILD)/wb_video_ff.o: CFLAGS += -fno-short-enums
+
+# The settings screen's pictures, built in (wb_menu_art.S .incbin's them).
+$(BUILD)/wb_menu_art.o: $(wildcard assets/menu/*)

@@ -1,5 +1,6 @@
 /* wb_image.c -- JPEG and PNG files as RGBA (stb_image, public domain), for
- * the settings screen's pictures (the player's own, wb_menu.c). MIT. */
+ * the settings screen's pictures (built in, or the player's own: wb_menu.c).
+ * MIT. */
 #include <stddef.h>
 
 #include "util.h"
@@ -26,6 +27,17 @@ unsigned char *wb_image_load(const char *path, int *w, int *h) {
   unsigned char *px = stbi_load(path, w, h, &n, 4);
   if (!px)
     debugPrintf("[menu] %s: %s\n", path, stbi_failure_reason());
+  return px;
+}
+
+/* The same from a file's bytes in memory (the built-in pictures). */
+unsigned char *wb_image_load_mem(const unsigned char *buf, int len, int *w, int *h) {
+  int n;
+  if (!stbi_info_from_memory(buf, len, w, h, &n) || *w <= 0 || *h <= 0 || (long long)*w * *h > 4096LL * 4096)
+    return NULL;
+  unsigned char *px = stbi_load_from_memory(buf, len, w, h, &n, 4);
+  if (!px)
+    debugPrintf("[menu] built-in picture: %s\n", stbi_failure_reason());
   return px;
 }
 

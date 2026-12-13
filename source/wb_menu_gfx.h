@@ -1,7 +1,7 @@
 /* wb_menu_gfx.h -- the settings screen's picture (wb_menu_gfx.c): drawn in
  * memory, RGBA, 1280 x 720, the way the game's main menu looks -- its
  * painting behind, a parchment panel at the left with the game's logo --
- * from the player's own game files when the OBBs have been extracted.
+ * from the pictures in assets/menu (built in) or the player's own.
  * Plain C, no libnx: the same file builds on a PC for a look at it. MIT. */
 #ifndef WB_MENU_GFX_H
 #define WB_MENU_GFX_H
@@ -14,11 +14,6 @@ typedef struct {
   uint32_t *px; /* RGBA, 0xAABBGGRR (little-endian R first) */
   int w, h;
 } MgImage;
-
-/* A .dds (DXT1, DXT3, DXT5 or 32/24-bit uncompressed; the first mip) as
- * RGBA. 0 on success; *what gets a line for the log either way. */
-int mg_load_dds(const char *path, MgImage *out, char *what, int cap);
-void mg_free(MgImage *img);
 
 /* The picture behind the text, once: the background (cover-scaled; NULL:
  * a dark green wash), the panel, the logo on it (NULL: the title in

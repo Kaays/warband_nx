@@ -21,9 +21,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <dirent.h>
 #include <strings.h>
-#include <sys/stat.h>
 #include <switch.h>
 
 #include "rt_applet.h"
@@ -37,7 +35,10 @@
 
 /* wb_image.c */
 unsigned char *wb_image_load(const char *path, int *w, int *h);
+unsigned char *wb_image_load_mem(const unsigned char *buf, int len, int *w, int *h);
 void wb_image_free(void *px);
+/* wb_menu_art.S: assets/menu, built in */
+extern const unsigned char wb_art_bg[], wb_art_bg_end[], wb_art_logo[], wb_art_logo_end[];
 
 #ifndef WB_PORT_VERSION
 #define WB_PORT_VERSION "1.0.0"
@@ -490,108 +491,36 @@ static void draw_console(int sel) {
 
 /* ------------------------------------------------- the picture (graphics) */
 /* The screen as the game's main menu looks: its painting behind, the
- * parchment panel with the logo. Nothing of the game's art is in the port:
- *   1. <game folder>/launcher/background.jpg (or .png) and logo.png, the
- *      player's own pictures;
- *   2. else the game's own textures from the extracted OBBs (the .dds whose
- *      name says what it is; the log lists what was found);
- *   3. else a green wash with the title in letters. */
+ * parchment panel with the logo. The pictures (assets/menu) are built in;
+ * <game folder>/launcher/background.jpg (or .png) and logo.png, when there,
+ * are used in their place. Without either: a green wash, the title in
+ * letters. */
 static int g_gfx; /* 1: mg_init done, the picture is drawn */
-
-static int load_picture(const char *path, MgImage *out) {
-  if (rt_file_size(path) <= 0)
-    return -1;
-  int w, h;
-  unsigned char *px = wb_image_load(path, &w, &h);
-  if (!px)
-    return -1;
-  out->px = (uint32_t *)px; /* R,G,B,A bytes: 0xAABBGGRR */
-  out->w = w;
-  out->h = h;
-  debugPrintf("[menu] %s: %dx%d\n", path, w, h);
-  return 0;
-}
 
 static int own_picture(const char *const *names, MgImage *out) {
   char p[512];
   for (; *names; names++) {
     rt_root_path(p, sizeof p, *names);
-    if (load_picture(p, out) == 0)
-      return 0;
+    if (rt_file_size(p) <= 0)
+      continue;
+    int w, h;
+    unsigned char *px = wb_image_load(p, &w, &h);
+    if (!px)
+      continue;
+    *out = (MgImage){(uint32_t *)px, w, h}; /* R,G,B,A bytes: 0xAABBGGRR */
+    debugPrintf("[menu] %s: %dx%d\n", p, w, h);
+    return 0;
   }
   return -1;
 }
 
-static int has(const char *s, const char *w) { /* w in s, case aside */
-  for (size_t n = strlen(w); *s; s++)
-    if (!strncasecmp(s, w, n))
-      return 1;
-  return 0;
-}
-
-/* the score of a texture's name for what is looked for: 0 not it */
-static int score_name(const char *n, int logo) {
-  if (!has(n, ".dds"))
-    return 0;
-  if (logo) {
-    if (has(n, "warrider") || has(n, "taleworlds") || has(n, "_mp") ||
-        has(n, "multiplayer") || has(n, "banner"))
-      return 0;
-    if (has(n, "warband_logo"))
-      return 50;
-    if (has(n, "game_logo"))
-      return 40;
-    if (has(n, "mb_logo"))
-      return 30;
-    if (has(n, "logo"))
-      return 10;
-    return 0;
-  }
-  if (has(n, "main_menu_nord"))
-    return 50;
-  if (has(n, "main_menu_background") || has(n, "main_menu_bg"))
-    return 40;
-  if (has(n, "nord") && has(n, "menu"))
-    return 30;
-  if (has(n, "main_menu"))
-    return 10;
-  return 0;
-}
-
-static int obb_picture(int logo, MgImage *out) {
-  static const char *const dirs[] = {"obb/patch/Modules/Native/Textures", "obb/patch/Textures",
-                                     "obb/main/Modules/Native/Textures", "obb/main/Textures", NULL};
-  char best[512] = "", p[512];
-  int best_score = 0;
-  long best_size = 0;
-  for (int d = 0; dirs[d]; d++) {
-    char dir[384];
-    rt_root_path(dir, sizeof dir, dirs[d]);
-    DIR *dp = opendir(dir);
-    if (!dp)
-      continue;
-    struct dirent *e;
-    while ((e = readdir(dp)) != NULL) {
-      int sc = score_name(e->d_name, logo);
-      if (!sc)
-        continue;
-      snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
-      long sz = rt_file_size(p);
-      debugPrintf("[menu] %s candidate: %s (%ld bytes, score %d)\n", logo ? "logo" : "background", p, sz, sc);
-      if (sz > 0 && (sc > best_score || (sc == best_score && sz > best_size))) {
-        best_score = sc;
-        best_size = sz;
-        snprintf(best, sizeof best, "%s", p);
-      }
-    }
-    closedir(dp);
-  }
-  if (!best_score)
+static int built_in(const unsigned char *b, const unsigned char *e, MgImage *out) {
+  int w, h;
+  unsigned char *px = wb_image_load_mem(b, (int)(e - b), &w, &h);
+  if (!px)
     return -1;
-  char what[160];
-  int r = mg_load_dds(best, out, what, sizeof what);
-  debugPrintf("[menu] %s: %s %s\n", logo ? "logo" : "background", best, what);
-  return r;
+  *out = (MgImage){(uint32_t *)px, w, h};
+  return 0;
 }
 
 static void gfx_init(void) {
@@ -599,22 +528,14 @@ static void gfx_init(void) {
                                        "launcher/background.png", NULL};
   static const char *const own_logo[] = {"launcher/logo.png", NULL};
   MgImage bg = {0}, logo = {0};
-  int has_bg = own_picture(own_bg, &bg) == 0, bg_stbi = has_bg;
-  if (!has_bg)
-    has_bg = obb_picture(0, &bg) == 0;
-  int has_logo = own_picture(own_logo, &logo) == 0, logo_stbi = has_logo;
-  if (!has_logo)
-    has_logo = obb_picture(1, &logo) == 0;
+  u64 t0 = armTicksToNs(armGetSystemTick());
+  int has_bg = own_picture(own_bg, &bg) == 0 || built_in(wb_art_bg, wb_art_bg_end, &bg) == 0;
+  int has_logo = own_picture(own_logo, &logo) == 0 || built_in(wb_art_logo, wb_art_logo_end, &logo) == 0;
   g_gfx = mg_init(has_bg ? &bg : NULL, has_logo ? &logo : NULL, PORT_TITLE, "v" WB_PORT_VERSION) == 0;
-  if (bg_stbi)
-    wb_image_free(bg.px);
-  else if (has_bg)
-    mg_free(&bg);
-  if (logo_stbi)
-    wb_image_free(logo.px);
-  else if (has_logo)
-    mg_free(&logo);
-  debugPrintf("[menu] picture: background %s, logo %s%s\n", has_bg ? "yes" : "no", has_logo ? "yes" : "no",
+  wb_image_free(bg.px);
+  wb_image_free(logo.px);
+  debugPrintf("[menu] picture: background %s, logo %s, %llu ms%s\n", has_bg ? "yes" : "no",
+              has_logo ? "yes" : "no", (unsigned long long)((armTicksToNs(armGetSystemTick()) - t0) / 1000000),
               g_gfx ? "" : " (no memory: the text screen)");
 }
 

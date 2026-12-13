@@ -64,152 +64,6 @@ static void fill(uint32_t *cv, int x0, int y0, int x1, int y1, uint32_t c, int a
       blend(&cv[y * MG_W + x], c, a);
 }
 
-/* ------------------------------------------------------------------ DDS */
-static void put565(uint32_t c, int *r, int *g, int *b) {
-  *r = ((c >> 11) & 31) * 255 / 31;
-  *g = ((c >> 5) & 63) * 255 / 63;
-  *b = (c & 31) * 255 / 31;
-}
-
-/* the colour half of a BC1/2/3 block into 16 pixels (alpha 255 / BC1's 0) */
-static void bc_color(const uint8_t *blk, uint32_t out[16], int bc1) {
-  uint32_t c0 = blk[0] | (blk[1] << 8), c1 = blk[2] | (blk[3] << 8);
-  int r[4], g[4], b[4], a[4] = {255, 255, 255, 255};
-  put565(c0, &r[0], &g[0], &b[0]);
-  put565(c1, &r[1], &g[1], &b[1]);
-  if (c0 > c1 || !bc1) {
-    r[2] = (2 * r[0] + r[1]) / 3, g[2] = (2 * g[0] + g[1]) / 3, b[2] = (2 * b[0] + b[1]) / 3;
-    r[3] = (r[0] + 2 * r[1]) / 3, g[3] = (g[0] + 2 * g[1]) / 3, b[3] = (b[0] + 2 * b[1]) / 3;
-  } else {
-    r[2] = (r[0] + r[1]) / 2, g[2] = (g[0] + g[1]) / 2, b[2] = (b[0] + b[1]) / 2;
-    r[3] = g[3] = b[3] = 0, a[3] = 0;
-  }
-  uint32_t bits = blk[4] | (blk[5] << 8) | (blk[6] << 16) | ((uint32_t)blk[7] << 24);
-  for (int i = 0; i < 16; i++) {
-    int k = (bits >> (2 * i)) & 3;
-    out[i] = rgba(r[k], g[k], b[k], a[k]);
-  }
-}
-
-static int mask_shift(uint32_t m) {
-  int s = 0;
-  if (!m)
-    return 0;
-  while (!(m & 1))
-    m >>= 1, s++;
-  return s;
-}
-
-int mg_load_dds(const char *path, MgImage *out, char *what, int cap) {
-  memset(out, 0, sizeof *out);
-  FILE *f = fopen(path, "rb");
-  if (!f) {
-    snprintf(what, cap, "cannot open");
-    return -1;
-  }
-  uint8_t h[128];
-  if (fread(h, 1, 128, f) != 128 || memcmp(h, "DDS ", 4)) {
-    fclose(f);
-    snprintf(what, cap, "not a DDS file");
-    return -1;
-  }
-#define U32(o) ((uint32_t)h[o] | ((uint32_t)h[(o) + 1] << 8) | ((uint32_t)h[(o) + 2] << 16) | ((uint32_t)h[(o) + 3] << 24))
-  int H = (int)U32(12), W = (int)U32(16);
-  uint32_t pf_flags = U32(80), fourcc = U32(84), bits = U32(88);
-  uint32_t mr = U32(92), mgk = U32(96), mb = U32(100), ma = U32(104);
-#undef U32
-  if (W <= 0 || H <= 0 || W > 8192 || H > 8192) {
-    fclose(f);
-    snprintf(what, cap, "size %dx%d", W, H);
-    return -1;
-  }
-  int fmt = 0; /* 1 DXT1, 3 DXT3, 5 DXT5, 32/24 raw */
-  if (pf_flags & 4) {
-    if (fourcc == 0x31545844u) fmt = 1;      /* DXT1 */
-    else if (fourcc == 0x33545844u) fmt = 3; /* DXT3 */
-    else if (fourcc == 0x35545844u) fmt = 5; /* DXT5 */
-  } else if (pf_flags & 0x40) {
-    if (bits == 32 || bits == 24)
-      fmt = (int)bits;
-  }
-  if (!fmt) {
-    fclose(f);
-    snprintf(what, cap, "%dx%d, format not handled (fourcc 0x%08x, %u bits)", W, H, (unsigned)fourcc,
-             (unsigned)bits);
-    return -1;
-  }
-  size_t size = fmt == 1 ? (size_t)((W + 3) / 4) * ((H + 3) / 4) * 8
-              : fmt <= 5 ? (size_t)((W + 3) / 4) * ((H + 3) / 4) * 16
-                         : (size_t)W * H * (fmt / 8);
-  uint8_t *data = malloc(size);
-  uint32_t *px = malloc((size_t)W * H * 4);
-  if (!data || !px || fread(data, 1, size, f) != size) {
-    fclose(f);
-    free(data);
-    free(px);
-    snprintf(what, cap, "%dx%d, short file", W, H);
-    return -1;
-  }
-  fclose(f);
-  if (fmt <= 5) {
-    int bw = (W + 3) / 4, bh = (H + 3) / 4, bsz = fmt == 1 ? 8 : 16;
-    for (int by = 0; by < bh; by++)
-      for (int bx = 0; bx < bw; bx++) {
-        const uint8_t *blk = data + ((size_t)by * bw + bx) * bsz;
-        uint32_t c[16];
-        bc_color(fmt == 1 ? blk : blk + 8, c, fmt == 1);
-        if (fmt == 3) {
-          for (int i = 0; i < 16; i++) {
-            int a = (blk[i / 2] >> ((i & 1) * 4)) & 15;
-            c[i] = (c[i] & 0xFFFFFFu) | ((uint32_t)(a * 17) << 24);
-          }
-        } else if (fmt == 5) {
-          int a0 = blk[0], a1 = blk[1], av[8];
-          av[0] = a0, av[1] = a1;
-          if (a0 > a1)
-            for (int i = 1; i < 7; i++)
-              av[i + 1] = ((7 - i) * a0 + i * a1) / 7;
-          else {
-            for (int i = 1; i < 5; i++)
-              av[i + 1] = ((5 - i) * a0 + i * a1) / 5;
-            av[6] = 0, av[7] = 255;
-          }
-          uint64_t abits = 0;
-          for (int i = 0; i < 6; i++)
-            abits |= (uint64_t)blk[2 + i] << (8 * i);
-          for (int i = 0; i < 16; i++)
-            c[i] = (c[i] & 0xFFFFFFu) | ((uint32_t)av[(abits >> (3 * i)) & 7] << 24);
-        }
-        for (int i = 0; i < 16; i++) {
-          int x = bx * 4 + (i & 3), y = by * 4 + (i >> 2);
-          if (x < W && y < H)
-            px[(size_t)y * W + x] = c[i];
-        }
-      }
-  } else {
-    int bpp = fmt / 8;
-    int sr = mask_shift(mr), sg = mask_shift(mgk), sb = mask_shift(mb), sa = mask_shift(ma);
-    for (size_t i = 0; i < (size_t)W * H; i++) {
-      const uint8_t *p = data + i * bpp;
-      uint32_t v = p[0] | (p[1] << 8) | (p[2] << 16) | (bpp == 4 ? (uint32_t)p[3] << 24 : 0);
-      int r = mr ? (int)((v & mr) >> sr) : 0, g = mgk ? (int)((v & mgk) >> sg) : 0;
-      int b = mb ? (int)((v & mb) >> sb) : 0, a = ma && (pf_flags & 1) ? (int)((v & ma) >> sa) : 255;
-      px[i] = rgba(r, g, b, a);
-    }
-  }
-  free(data);
-  out->px = px;
-  out->w = W;
-  out->h = H;
-  snprintf(what, cap, "%dx%d %s", W, H, fmt == 1 ? "DXT1" : fmt == 3 ? "DXT3" : fmt == 5 ? "DXT5" : "RGBA");
-  return 0;
-}
-
-void mg_free(MgImage *img) {
-  free(img->px);
-  img->px = NULL;
-}
-
 static uint32_t sample(const MgImage *s, float u, float v) { /* bilinear, u/v in pixels */
   if (u < 0) u = 0;
   if (v < 0) v = 0;
@@ -222,6 +76,38 @@ static uint32_t sample(const MgImage *s, float u, float v) { /* bilinear, u/v in
 #define L(ch) (int)((ch(a) * (1 - fx) + ch(b) * fx) * (1 - fy) + (ch(c) * (1 - fx) + ch(d) * fx) * fy + 0.5f)
   return rgba(L(R_), L(G_), L(B_), L(A_));
 #undef L
+}
+
+/* The source's rectangle [u0,u1) x [v0,v1) averaged (a picture made smaller:
+ * every pixel it covers counts, colour weighted by alpha so transparent
+ * edges stay clean); bilinear where it is made bigger. */
+static uint32_t area(const MgImage *s, float u0, float v0, float u1, float v1) {
+  if (u1 - u0 <= 1.0f && v1 - v0 <= 1.0f)
+    return sample(s, (u0 + u1) * 0.5f - 0.5f, (v0 + v1) * 0.5f - 0.5f);
+  int x0 = (int)u0, y0 = (int)v0, x1 = (int)ceilf(u1), y1 = (int)ceilf(v1);
+  if (x0 < 0) x0 = 0;
+  if (y0 < 0) y0 = 0;
+  if (x1 > s->w) x1 = s->w;
+  if (y1 > s->h) y1 = s->h;
+  if (x1 <= x0) x1 = x0 + 1;
+  if (y1 <= y0) y1 = y0 + 1;
+  float r = 0, g = 0, b = 0, a = 0, n = 0;
+  for (int y = y0; y < y1; y++) {
+    float wy = fminf((float)y + 1, v1) - fmaxf((float)y, v0);
+    if (wy <= 0)
+      continue;
+    for (int x = x0; x < x1; x++) {
+      float w = (fminf((float)x + 1, u1) - fmaxf((float)x, u0)) * wy;
+      if (w <= 0)
+        continue;
+      uint32_t c = s->px[(size_t)y * s->w + x];
+      float wa = w * A_(c);
+      r += R_(c) * wa, g += G_(c) * wa, b += B_(c) * wa, a += wa, n += w;
+    }
+  }
+  if (a <= 0 || n <= 0)
+    return 0;
+  return rgba((int)(r / a + 0.5f), (int)(g / a + 0.5f), (int)(b / a + 0.5f), (int)(a / n + 0.5f));
 }
 
 /* ----------------------------------------------------------------- text */
@@ -399,7 +285,7 @@ int mg_init(const MgImage *bg, const MgImage *logo, const char *title, const cha
     float ox = (bg->w - MG_W / s) / 2, oy = (bg->h - MG_H / s) / 2;
     for (int y = 0; y < MG_H; y++)
       for (int x = 0; x < MG_W; x++)
-        g_base[y * MG_W + x] = sample(bg, ox + (x + 0.5f) / s - 0.5f, oy + (y + 0.5f) / s - 0.5f) | 0xFF000000u;
+        g_base[y * MG_W + x] = area(bg, ox + x / s, oy + y / s, ox + (x + 1) / s, oy + (y + 1) / s) | 0xFF000000u;
   } else {
     for (int y = 0; y < MG_H; y++)
       for (int x = 0; x < MG_W; x++) {
@@ -417,7 +303,7 @@ int mg_init(const MgImage *bg, const MgImage *logo, const char *title, const cha
     int w = (int)(logo->w * s), h = (int)(logo->h * s), x0 = (PX0 + PX1) / 2 - w / 2, y0 = LOGO_Y;
     for (int y = 0; y < h; y++)
       for (int x = 0; x < w; x++) {
-        uint32_t c = sample(logo, (x + 0.5f) / s - 0.5f, (y + 0.5f) / s - 0.5f);
+        uint32_t c = area(logo, x / s, y / s, (x + 1) / s, (y + 1) / s);
         blend(&g_base[(y0 + y) * MG_W + x0 + x], c, A_(c));
       }
   } else if (title) {
