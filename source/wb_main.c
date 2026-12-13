@@ -174,6 +174,34 @@ static void patch_frame_limiter(void) {
   debugPrintf("[wb] frame limiter: sleeps instead of spinning\n");
 }
 
+/* The shadow map's build (rglShadowmap::build_shadows_HLSL: a fresh area of
+ * a scene, the camera moved far) renders its four passes and calls
+ * eglSwapBuffers after each -- on the Tegra build a way to push the GPU's
+ * work out, here four extra presents of a half-made back buffer: frames of
+ * the scene without the interface, from where the passes left the camera,
+ * between the real ones. Hardware 2026-12-13 (videos, riding around a
+ * battlefield): the view jumping for an instant, "the ground moving". The
+ * four calls are taken out; the frame's own swap presents as before. */
+#define WB_EGL_SWAP_PLT 0x51814u
+static const uint32_t k_shadow_swaps[] = {0x25b354u, 0x25b3a4u, 0x25b3f0u, 0x25b440u};
+
+static void patch_shadow_swaps(void) {
+  uintptr_t base = (uintptr_t)g_wb_mod.load_virtbase;
+  unsigned n = sizeof k_shadow_swaps / sizeof k_shadow_swaps[0];
+  for (unsigned i = 0; i < n; i++)
+    if (*(uint32_t *)(base + k_shadow_swaps[i]) != arm_branch(k_shadow_swaps[i], WB_EGL_SWAP_PLT, 1)) {
+      debugPrintf("[wb] shadow swaps: code not as expected at 0x%x; left as is\n", (unsigned)k_shadow_swaps[i]);
+      return;
+    }
+  const uint32_t nop = 0xE320F000u;
+  for (unsigned i = 0; i < n; i++)
+    if (so_patch_code((void *)(base + k_shadow_swaps[i]), &nop, sizeof nop)) {
+      debugPrintf("[wb] shadow swaps: patch failed\n");
+      return;
+    }
+  debugPrintf("[wb] shadow map: its %u extra eglSwapBuffers taken out\n", n);
+}
+
 int port_load(const char *apk) {
   dcr_setup_from_apk(apk);
 
@@ -187,6 +215,7 @@ int port_load(const char *apk) {
   load_module(&g_wb_mod, WB_LIB);
   set_game_language();
   patch_frame_limiter();
+  patch_shadow_swaps();
   wb_keys_patch_map_tick();
   return 0;
 }
