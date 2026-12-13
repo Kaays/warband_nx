@@ -33,6 +33,15 @@ the OBBs. D-pad / left stick to choose, Left / Right or A to change, + to start.
 `config.ini` (which can still be edited by hand). `show_menu = false` under `[launcher]` skips the screen;
 holding L or R while the game starts opens it anyway.
 
+It looks like the game's main menu: the painting behind, a parchment panel with the logo. The port ships none of
+the game's art; the pictures come from your own files, in this order:
+
+1. `sdmc:/switch/warband_nx/launcher/background.jpg` (or `.png`) and `launcher/logo.png`, if you put them there
+   (any size; the background is scaled to fill 1280 x 720, the logo keeps its transparency);
+2. otherwise the game's own textures in the extracted OBBs, when their names say what they are (`debug.log`
+   lists what was found, `[menu]` lines);
+3. otherwise a green wash with the title in letters.
+
 ## Controls
 
 The game's own gamepad support does most of it: menus, the map, battles. In battle the port moves four
@@ -77,7 +86,8 @@ tools/setup_deps.sh          # once: libnx32, Mesa and FFmpeg (--no-video: witho
 - `source/wb_jni.c`: the Java side (license, OBB paths, screen size, keyboard, intro video).
 - `source/wb_video.c`: the intro video (`res/raw/mf_tegra.mp4`, unpacked from the APK) with FFmpeg.
 - `source/wb_keys.c`: the battle buttons (`game_keys`), ZL + ZR on the map.
-- `source/wb_menu.c`: the settings screen (the boot console, before setup).
+- `source/wb_menu.c`, `source/wb_menu_gfx.c`: the settings screen (drawn in software into the boot console's
+  framebuffer, before setup).
 - `source/wb_saltynx.c`: the frame rate for SaltyNX / Status Monitor (the protocol as in NaGaa95's hl2_nx).
 - FMOD Ex plays through the runtime's OpenSL ES.
 
@@ -85,3 +95,5 @@ tools/setup_deps.sh          # once: libnx32, Mesa and FFmpeg (--no-video: witho
 
 Unofficial fan project, not affiliated with or endorsed by TaleWorlds Entertainment or Nintendo. The launcher icon
 is the game's own icon, © TaleWorlds, used only to identify the game. Source code under the MIT license.
+The settings screen's font is EB Garamond (SIL Open Font License, `fonts/OFL.txt`); `stb_truetype` and
+`stb_image` (Sean Barrett) are public domain.

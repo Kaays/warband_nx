@@ -18,6 +18,8 @@ PORT_NPDM_MAIN_STACK := 0x200000
 PORT_NPDM_ADDRSPACE  := 2
 # The engine reads many small files (the extracted OBBs) with small freads.
 PORT_CFLAGS += -DRT_STDIO_READ_BUF=65536
+# The settings screen shows it under the logo.
+PORT_CFLAGS += -DWB_PORT_VERSION=\"$(PORT_NPDM_VERSION)\"
 
 # The intro video (res/raw/mf_tegra.mp4): with FFmpeg (tools/build_ffmpeg.sh,
 # run by tools/setup_deps.sh) and Mesa in portlibs32/; without them the game

@@ -21,7 +21,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <dirent.h>
 #include <strings.h>
+#include <sys/stat.h>
 #include <switch.h>
 
 #include "rt_applet.h"
@@ -29,6 +31,17 @@
 #include "rt_pad.h"
 #include "util.h"
 #include "wb.h"
+#include "wb_menu_gfx.h"
+
+#include "dcr_setup.h" /* rt_root_path */
+
+/* wb_image.c */
+unsigned char *wb_image_load(const char *path, int *w, int *h);
+void wb_image_free(void *px);
+
+#ifndef WB_PORT_VERSION
+#define WB_PORT_VERSION "1.0.0"
+#endif
 
 /* ------------------------------------------------------------- the rows */
 typedef enum { K_BOOL, K_LANG, K_RES, K_BUTTONS, K_FF, K_MHZ } Kind;
@@ -439,7 +452,7 @@ static void step(const Row *r, int dir) {
 #define ROW_START 0
 #define ROW_QUIT (NITEMS + 1)
 
-static void draw(int sel) {
+static void draw_console(int sel) {
   const Ui *u = ui();
   printf("\x1b[2J");
   centred(3, PORT_TITLE, "\x1b[32;1m");
@@ -475,6 +488,186 @@ static void draw(int sel) {
   consoleUpdate(NULL);
 }
 
+/* ------------------------------------------------- the picture (graphics) */
+/* The screen as the game's main menu looks: its painting behind, the
+ * parchment panel with the logo. Nothing of the game's art is in the port:
+ *   1. <game folder>/launcher/background.jpg (or .png) and logo.png, the
+ *      player's own pictures;
+ *   2. else the game's own textures from the extracted OBBs (the .dds whose
+ *      name says what it is; the log lists what was found);
+ *   3. else a green wash with the title in letters. */
+static int g_gfx; /* 1: mg_init done, the picture is drawn */
+
+static int load_picture(const char *path, MgImage *out) {
+  if (rt_file_size(path) <= 0)
+    return -1;
+  int w, h;
+  unsigned char *px = wb_image_load(path, &w, &h);
+  if (!px)
+    return -1;
+  out->px = (uint32_t *)px; /* R,G,B,A bytes: 0xAABBGGRR */
+  out->w = w;
+  out->h = h;
+  debugPrintf("[menu] %s: %dx%d\n", path, w, h);
+  return 0;
+}
+
+static int own_picture(const char *const *names, MgImage *out) {
+  char p[512];
+  for (; *names; names++) {
+    rt_root_path(p, sizeof p, *names);
+    if (load_picture(p, out) == 0)
+      return 0;
+  }
+  return -1;
+}
+
+static int has(const char *s, const char *w) { /* w in s, case aside */
+  for (size_t n = strlen(w); *s; s++)
+    if (!strncasecmp(s, w, n))
+      return 1;
+  return 0;
+}
+
+/* the score of a texture's name for what is looked for: 0 not it */
+static int score_name(const char *n, int logo) {
+  if (!has(n, ".dds"))
+    return 0;
+  if (logo) {
+    if (has(n, "warrider") || has(n, "taleworlds") || has(n, "_mp") ||
+        has(n, "multiplayer") || has(n, "banner"))
+      return 0;
+    if (has(n, "warband_logo"))
+      return 50;
+    if (has(n, "game_logo"))
+      return 40;
+    if (has(n, "mb_logo"))
+      return 30;
+    if (has(n, "logo"))
+      return 10;
+    return 0;
+  }
+  if (has(n, "main_menu_nord"))
+    return 50;
+  if (has(n, "main_menu_background") || has(n, "main_menu_bg"))
+    return 40;
+  if (has(n, "nord") && has(n, "menu"))
+    return 30;
+  if (has(n, "main_menu"))
+    return 10;
+  return 0;
+}
+
+static int obb_picture(int logo, MgImage *out) {
+  static const char *const dirs[] = {"obb/patch/Modules/Native/Textures", "obb/patch/Textures",
+                                     "obb/main/Modules/Native/Textures", "obb/main/Textures", NULL};
+  char best[512] = "", p[512];
+  int best_score = 0;
+  long best_size = 0;
+  for (int d = 0; dirs[d]; d++) {
+    char dir[384];
+    rt_root_path(dir, sizeof dir, dirs[d]);
+    DIR *dp = opendir(dir);
+    if (!dp)
+      continue;
+    struct dirent *e;
+    while ((e = readdir(dp)) != NULL) {
+      int sc = score_name(e->d_name, logo);
+      if (!sc)
+        continue;
+      snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
+      long sz = rt_file_size(p);
+      debugPrintf("[menu] %s candidate: %s (%ld bytes, score %d)\n", logo ? "logo" : "background", p, sz, sc);
+      if (sz > 0 && (sc > best_score || (sc == best_score && sz > best_size))) {
+        best_score = sc;
+        best_size = sz;
+        snprintf(best, sizeof best, "%s", p);
+      }
+    }
+    closedir(dp);
+  }
+  if (!best_score)
+    return -1;
+  char what[160];
+  int r = mg_load_dds(best, out, what, sizeof what);
+  debugPrintf("[menu] %s: %s %s\n", logo ? "logo" : "background", best, what);
+  return r;
+}
+
+static void gfx_init(void) {
+  static const char *const own_bg[] = {"launcher/background.jpg", "launcher/background.jpeg",
+                                       "launcher/background.png", NULL};
+  static const char *const own_logo[] = {"launcher/logo.png", NULL};
+  MgImage bg = {0}, logo = {0};
+  int has_bg = own_picture(own_bg, &bg) == 0, bg_stbi = has_bg;
+  if (!has_bg)
+    has_bg = obb_picture(0, &bg) == 0;
+  int has_logo = own_picture(own_logo, &logo) == 0, logo_stbi = has_logo;
+  if (!has_logo)
+    has_logo = obb_picture(1, &logo) == 0;
+  g_gfx = mg_init(has_bg ? &bg : NULL, has_logo ? &logo : NULL, PORT_TITLE, "v" WB_PORT_VERSION) == 0;
+  if (bg_stbi)
+    wb_image_free(bg.px);
+  else if (has_bg)
+    mg_free(&bg);
+  if (logo_stbi)
+    wb_image_free(logo.px);
+  else if (has_logo)
+    mg_free(&logo);
+  debugPrintf("[menu] picture: background %s, logo %s%s\n", has_bg ? "yes" : "no", has_logo ? "yes" : "no",
+              g_gfx ? "" : " (no memory: the text screen)");
+}
+
+/* The console's own renderer (libnx console_sw.c): its framebuffer, which
+ * the picture goes into whole, in place of the console's letters. */
+struct ConsoleSw {
+  ConsoleRenderer base;
+  Framebuffer fb;
+  u16 *frameBuffer;
+  u32 frameBufferStride;
+  bool initialized;
+};
+ConsoleRenderer *getDefaultConsoleRenderer(void);
+
+static int present(void) {
+  struct ConsoleSw *sw = (struct ConsoleSw *)getDefaultConsoleRenderer();
+  if (!log_console_active() || !sw || !sw->initialized)
+    return -1;
+  if (sw->frameBuffer) /* a frame of letters begun: out with it first */
+    consoleUpdate(NULL);
+  u32 stride = 0;
+  u16 *fb = framebufferBegin(&sw->fb, &stride);
+  if (!fb)
+    return -1;
+  mg_to_565(fb, (int)(stride / sizeof(u16)));
+  framebufferEnd(&sw->fb);
+  return 0;
+}
+
+static void draw(int sel) {
+  if (!g_gfx) {
+    draw_console(sel);
+    return;
+  }
+  const Ui *u = ui();
+  static char values[NITEMS][64];
+  MgRow rows[NITEMS + 2];
+  rows[0] = (MgRow){u->start, NULL, 1};
+  for (int i = 0; i < NITEMS; i++) {
+    value_text(&k_rows[i], u, values[i], sizeof values[i]);
+    rows[i + 1] = (MgRow){u->label[i], values[i], 0};
+  }
+  rows[ROW_QUIT] = (MgRow){u->quit, NULL, 2};
+  MgView v = {rows, NITEMS + 2, sel, sel >= 1 && sel <= NITEMS ? u->help[sel - 1] : NULL, u->footer,
+              g_changed ? u->note : NULL};
+  mg_draw(&v);
+  if (present() != 0) { /* the framebuffer is not ours to draw on: letters */
+    g_gfx = 0;
+    mg_shutdown();
+    draw_console(sel);
+  }
+}
+
 /* ------------------------------------------------------------------ run */
 /* 1: the player chose to quit. */
 int wb_menu_run(void) {
@@ -492,6 +685,7 @@ int wb_menu_run(void) {
     return 0;
   debugPrintf("[menu] settings screen%s\n", forced ? " (L/R held)" : "");
 
+  gfx_init();
   int sel = ROW_START, quit = 0, dirty = 1;
   u64 repeat_at = 0;
   const u64 move = HidNpadButton_AnyUp | HidNpadButton_AnyDown;
@@ -554,6 +748,10 @@ int wb_menu_run(void) {
     int r = rt_config_save();
     debugPrintf("[menu] config.ini %s\n", r == 0 ? "saved" : "NOT saved");
     wb_clock_reconfigure();
+  }
+  if (g_gfx) {
+    mg_shutdown();
+    g_gfx = 0;
   }
   printf("\x1b[2J");
   fflush(stdout);
