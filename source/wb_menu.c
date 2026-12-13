@@ -13,7 +13,7 @@
  * game starts opens it.
  *
  * The screen speaks the chosen language: English, German, French, Spanish,
- * Polish, Czech, Hungarian or Turkish (English for Japanese and Chinese).
+ * Polish, Czech, Hungarian or Turkish.
  * The console's font is code page 437: the texts are UTF-8 here and go out
  * as CP437 (ä ö ü ß é è à ç ñ á í ó ú ...); letters it lacks (ğ ı ş ł č ő
  * ...) are written without their marks. MIT. */
@@ -64,7 +64,6 @@ static const char *const k_lang_names[][2] = {
     {"en", "English"},          {"engb", "English (UK)"}, {"de", "Deutsch"},
     {"fr", "Français"},         {"es", "Español"},        {"pl", "Polski"},
     {"cz", "Čeština"},          {"hu", "Magyar"},         {"tr", "Türkçe"},
-    {"ja", "Nihongo (Japanese)"}, {"cns", "Chinese (Simplified)"}, {"cnt", "Chinese (Traditional)"},
 };
 
 /* ------------------------------------------------------------ the texts */
@@ -75,7 +74,7 @@ typedef struct {
 } Ui;
 
 static const Ui k_ui[] = {
-    {"en,engb,ja,cns,cnt", "Settings", "Start the game", "Quit", "On", "Off",
+    {"en,engb", "Settings", "Start the game", "Quit", "On", "Off",
      "Up/Down: choose    Left/Right or A: change    +: start",
      "Changes are written to config.ini when the game starts.", "Auto", "Stock", "Port (A drop, B jump)",
      "Game (A jump, B drop)",

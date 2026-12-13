@@ -20,17 +20,17 @@ static int g_lang = 0; /* index into k_langs */
 
 /* The languages the game has text for (languages/ in the OBBs, and the
  * module's own under Modules/Native/languages/): English (and its UK
- * spelling), German, French, Spanish, Polish, Czech, Hungarian, Turkish,
- * Japanese, Chinese (simplified, traditional). A new config.ini, or one from
- * an earlier build that said "auto", starts with the console's language when
- * it is one of them (the Switch has no Polish, Czech, Hungarian or Turkish),
- * else English. */
-#define LANG_CHOICES "en,engb,de,fr,es,pl,cz,hu,tr,ja,cns,cnt"
-static const char *const k_langs[] = {"en", "engb", "de", "fr", "es", "pl", "cz", "hu", "tr", "ja", "cns", "cnt"};
+ * spelling), German, French, Spanish, Polish, Czech, Hungarian, Turkish.
+ * (The OBBs also hold Japanese and Chinese; hardware 2026-12-13: their
+ * glyphs come out broken, so they are not offered.) A new config.ini, or
+ * one from an earlier build whose value is not in the list ("auto", ja,
+ * cns, cnt), starts with the console's language when it is one of them, else
+ * English. */
+#define LANG_CHOICES "en,engb,de,fr,es,pl,cz,hu,tr"
+static const char *const k_langs[] = {"en", "engb", "de", "fr", "es", "pl", "cz", "hu", "tr"};
 /* what AConfiguration tells the game for each: language, country */
-static const char *const k_locale[][2] = {{"en", "US"}, {"en", "GB"}, {"de", "DE"}, {"fr", "FR"},
-                                          {"es", "ES"}, {"pl", "PL"}, {"cs", "CZ"}, {"hu", "HU"},
-                                          {"tr", "TR"}, {"ja", "JP"}, {"zh", "CN"}, {"zh", "TW"}};
+static const char *const k_locale[][2] = {{"en", "US"}, {"en", "GB"}, {"de", "DE"}, {"fr", "FR"}, {"es", "ES"},
+                                          {"pl", "PL"}, {"cs", "CZ"}, {"hu", "HU"}, {"tr", "TR"}};
 #define BUTTON_CHOICES "port,game"
 
 static const char *system_lang(void) {
@@ -41,13 +41,10 @@ static const char *system_lang(void) {
     return r;
   if (R_SUCCEEDED(setGetSystemLanguage(&code)) && R_SUCCEEDED(setMakeLanguage(code, &l))) {
     switch (l) {
-    case SetLanguage_JA: r = "ja"; break;
     case SetLanguage_ENGB: r = "engb"; break;
     case SetLanguage_FR: case SetLanguage_FRCA: r = "fr"; break;
     case SetLanguage_DE: r = "de"; break;
     case SetLanguage_ES: case SetLanguage_ES419: r = "es"; break;
-    case SetLanguage_ZHCN: case SetLanguage_ZHHANS: r = "cns"; break;
-    case SetLanguage_ZHTW: case SetLanguage_ZHHANT: r = "cnt"; break;
     default: break;
     }
   }
@@ -67,8 +64,7 @@ static const CfgOpt k_opts[] = {
      "The intro video at start (+, A or B skips it).",
      CFG_BOOL, NULL, &g_wb_cfg.intro_video, 0, 0, 0, 0},
     {"game", "language", "en",
-     "The game's language: en, engb (English, UK), de, fr, es, pl, cz, hu, tr,\n"
-     "# ja, cns (Chinese, simplified) or cnt (traditional).",
+     "The game's language: en, engb (English, UK), de, fr, es, pl, cz, hu or tr.",
      CFG_CHOICE, LANG_CHOICES, &g_lang, 0, 0, 0, 0},
     {"game", "keep_obb_files", "true",
      "Keep the two OBB files after the first start has extracted them (to\n"

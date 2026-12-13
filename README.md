@@ -3,8 +3,7 @@
 An **unofficial** native Nintendo Switch port of the **32-bit Android (armeabi-v7a) release of Mount & Blade:
 Warband 1.071, NVIDIA Tegra build** (`com.taleworlds.mbwarband`), on the
 [android32](https://github.com/aks796/android32) runtime. **Work in progress:** playable at stock clocks,
-in all of the game's languages (English, English UK, German, French, Spanish, Polish, Czech, Hungarian,
-Turkish, Japanese, Chinese simplified and traditional).
+in English, English UK, German, French, Spanish, Polish, Czech, Hungarian or Turkish.
 
 No game code or assets are included. You need your own copy of the game.
 
