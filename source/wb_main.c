@@ -187,6 +187,7 @@ int port_load(const char *apk) {
   load_module(&g_wb_mod, WB_LIB);
   set_game_language();
   patch_frame_limiter();
+  wb_keys_patch_map_tick();
   return 0;
 }
 

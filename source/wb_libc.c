@@ -19,12 +19,14 @@
  *   heap in use -- a 32-bit process gets no more (its heap region). Mesa's
  *   GPU buffers come from the same heap, so wb_mem_report splits the use
  *   into the game's own and the rest.
- *   libMBExpMobile.so's fopen / fclose: a savegame (*.sav) opened for
- *   writing gets a 512 KB buffer (newlib's is 1 KB: each KB one trip to the
- *   SD card) and the CPU boost while it is open. Hardware 2026-12-12: every
- *   save (leaving a castle, the camp menu) stopped the game for 7-9 s.
+ *   libMBExpMobile.so's fopen / fclose / fwrite & co.: a savegame (*.sav)
+ *   opened for writing gets a 512 KB stdio buffer (newlib's is 1 KB: each KB
+ *   one trip to the SD card; hardware 2026-12-12: 7-9 s a save), a buffer of
+ *   the port's own in front of it for the game's one-value fwrites (below),
+ *   and the CPU boost while it is open.
  * MIT.
  */
+#include <stdarg.h>
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
@@ -138,10 +140,37 @@ static void wb_free(void *p) {
 
 void *b_fopen(const char *path, const char *mode);
 int b_fclose(void *fp);
+size_t b_fwrite(const void *p, size_t sz, size_t n, void *fp);
+int b_fputc(int c, void *fp);
+int b_fputs(const char *s, void *fp);
+int b_vfprintf(void *fp, const char *fmt, va_list ap);
+int b_fflush(void *fp);
+int b_fseek(void *fp, long off, int whence);
+long b_ftell(void *fp);
 
+/* Savegames. The game writes one value at a time, each its own fwrite
+ * (rglOutput_binary_file_stream_auto_flush: an int is fwrite(&v, 4, 1)),
+ * and newlib's fwrite takes the FILE's lock and walks its buffer code for
+ * every one. Hardware 2026-12-13: on the map, leaving a town or a menu (an
+ * autosave) stopped the game for 1.1-1.3 s, ~900 ms of it CPU on one
+ * thread. A savegame open for writing gets a plain buffer of its own here
+ * (memcpy, no lock: one thread writes a file), handed to the C library in
+ * 1 MB pieces; every other call on that file (fseek, ftell, fflush,
+ * fputs, fprintf, fclose) first hands over what is buffered, so the order
+ * of the bytes never changes. Also the CPU boost while it is open, and a
+ * [save] line with what it cost. */
 #define SAVE_FILES 8
-#define SAVE_BUF (512u << 10)
-static void *volatile g_save_files[SAVE_FILES];
+#define SAVE_BUF (1u << 20)
+typedef struct {
+  void *volatile f;
+  uint8_t *buf;
+  size_t n;
+  uint64_t calls, bytes, t0;
+  int err;
+  char name[40];
+} SaveW;
+static SaveW g_sw[SAVE_FILES];
+static volatile int g_sw_open;
 static Mutex g_save_mx;
 
 static int is_save(const char *path, const char *mode) {
@@ -151,39 +180,154 @@ static int is_save(const char *path, const char *mode) {
   return n > 4 && !strcasecmp(path + n - 4, ".sav");
 }
 
+static SaveW *save_of(void *f) {
+  if (!g_sw_open || !f)
+    return NULL;
+  for (int i = 0; i < SAVE_FILES; i++)
+    if (g_sw[i].f == f)
+      return &g_sw[i];
+  return NULL;
+}
+
+static void save_flush(SaveW *w) {
+  if (!w->n)
+    return;
+  if (b_fwrite(w->buf, 1, w->n, w->f) != w->n)
+    w->err = 1;
+  w->n = 0;
+}
+
 static void *wb_fopen(const char *path, const char *mode) {
   const char *lang = wb_lang_redirect(path, mode);
   void *f = b_fopen(lang ? lang : path, mode);
   if (!f || !is_save(path, mode))
     return f;
-  setvbuf((FILE *)f, NULL, _IOFBF, SAVE_BUF);
+  setvbuf((FILE *)f, NULL, _IOFBF, 512u << 10);
+  uint8_t *buf = malloc(SAVE_BUF);
+  if (!buf)
+    return f; /* the stdio buffer alone, as before */
   mutexLock(&g_save_mx);
-  for (int i = 0; i < SAVE_FILES; i++)
-    if (!g_save_files[i]) {
-      g_save_files[i] = f;
-      break;
-    }
+  SaveW *w = NULL;
+  for (int i = 0; i < SAVE_FILES && !w; i++)
+    if (!g_sw[i].f)
+      w = &g_sw[i];
+  if (w) {
+    const char *b = strrchr(path, '/');
+    b = b ? b + 1 : path;
+    snprintf(w->name, sizeof w->name, "%s", b);
+    w->buf = buf;
+    w->n = 0;
+    w->calls = w->bytes = 0;
+    w->err = 0;
+    w->t0 = armGetSystemTick();
+    w->f = f;
+    g_sw_open++;
+    buf = NULL;
+  }
   mutexUnlock(&g_save_mx);
+  if (buf) { /* eight open at once: this one as before */
+    free(buf);
+    return f;
+  }
   dcr_boost_hold(1);
   return f;
 }
 
 static int wb_fclose(void *f) {
-  int open_left = 0, was_save = 0;
-  mutexLock(&g_save_mx);
-  for (int i = 0; i < SAVE_FILES; i++) {
-    if (f && g_save_files[i] == f) {
-      g_save_files[i] = NULL;
-      was_save = 1;
-    } else if (g_save_files[i]) {
-      open_left = 1;
-    }
-  }
-  mutexUnlock(&g_save_mx);
+  SaveW *w = save_of(f);
+  if (!w)
+    return b_fclose(f);
+  save_flush(w);
   int r = b_fclose(f);
-  if (was_save && !open_left)
+  uint64_t ms = armTicksToNs(armGetSystemTick() - w->t0) / 1000000ull;
+  debugPrintf("[save] %s: %llu KB in %llu writes, open for %llu ms%s\n", w->name,
+              (unsigned long long)(w->bytes >> 10), (unsigned long long)w->calls, (unsigned long long)ms,
+              w->err || r ? " -- A WRITE FAILED" : "");
+  mutexLock(&g_save_mx);
+  free(w->buf);
+  w->buf = NULL;
+  w->f = NULL;
+  int left = --g_sw_open;
+  mutexUnlock(&g_save_mx);
+  if (!left)
     dcr_boost_hold(0);
   return r;
+}
+
+static size_t wb_fwrite(const void *p, size_t sz, size_t n, void *f) {
+  SaveW *w = save_of(f);
+  if (!w)
+    return b_fwrite(p, sz, n, f);
+  size_t total = sz * n;
+  if (!total)
+    return 0;
+  w->calls++;
+  w->bytes += total;
+  if (w->n + total > SAVE_BUF) {
+    save_flush(w);
+    if (total > SAVE_BUF / 2)
+      return b_fwrite(p, sz, n, f);
+  }
+  memcpy(w->buf + w->n, p, total);
+  w->n += total;
+  return n;
+}
+
+static int wb_fputc(int c, void *f) {
+  SaveW *w = save_of(f);
+  if (!w)
+    return b_fputc(c, f);
+  w->calls++;
+  w->bytes++;
+  if (w->n + 1 > SAVE_BUF)
+    save_flush(w);
+  w->buf[w->n++] = (uint8_t)c;
+  return (unsigned char)c;
+}
+
+static int wb_fputs(const char *str, void *f) {
+  SaveW *w = save_of(f);
+  if (w)
+    save_flush(w);
+  return b_fputs(str, f);
+}
+
+static int wb_fprintf(void *f, const char *fmt, ...) {
+  SaveW *w = save_of(f);
+  if (w)
+    save_flush(w);
+  va_list ap;
+  va_start(ap, fmt);
+  int r = b_vfprintf(f, fmt, ap);
+  va_end(ap);
+  return r;
+}
+
+static int wb_fflush(void *f) {
+  if (!f) {
+    for (int i = 0; i < SAVE_FILES; i++)
+      if (g_sw[i].f)
+        save_flush(&g_sw[i]);
+  } else {
+    SaveW *w = save_of(f);
+    if (w)
+      save_flush(w);
+  }
+  return b_fflush(f);
+}
+
+static int wb_fseek(void *f, long off, int whence) {
+  SaveW *w = save_of(f);
+  if (w)
+    save_flush(w);
+  return b_fseek(f, off, whence);
+}
+
+static long wb_ftell(void *f) {
+  SaveW *w = save_of(f);
+  if (w)
+    save_flush(w);
+  return b_ftell(f);
 }
 
 static const DynLibFunction k_game_imports[] = {
@@ -193,6 +337,14 @@ static const DynLibFunction k_game_imports[] = {
     {"free", (uintptr_t)wb_free},
     {"fopen", (uintptr_t)wb_fopen},
     {"fclose", (uintptr_t)wb_fclose},
+    {"fwrite", (uintptr_t)wb_fwrite},
+    {"fputc", (uintptr_t)wb_fputc},
+    {"putc", (uintptr_t)wb_fputc},
+    {"fputs", (uintptr_t)wb_fputs},
+    {"fprintf", (uintptr_t)wb_fprintf},
+    {"fflush", (uintptr_t)wb_fflush},
+    {"fseek", (uintptr_t)wb_fseek},
+    {"ftell", (uintptr_t)wb_ftell},
 };
 
 const DynLibFunction *port_module_imports(const char *module, int *count) {

@@ -453,12 +453,26 @@ static float dead(float v) {
 }
 
 static float g_axes_old[AXIS_COUNT];
+volatile int g_wb_map_fast;
 
 static void poll_pad(void) {
   padUpdate(&g_pad);
   float s[4] = {0};
   u64 held = rt_pad_read(&g_pad, s);
   static u64 prev;
+  /* ZL + ZR together: the map's time runs faster (wb_map_tick), and the
+   * game does not see the second one -- alone each moves the bottom bar.
+   * From the moment both are down until both are up again, ZL and ZR only
+   * keep what the game already had (a release still reaches it). */
+  const u64 zlr = HidNpadButton_ZL | HidNpadButton_ZR;
+  static int combo;
+  if ((held & zlr) == zlr)
+    combo = 1;
+  else if (!(held & zlr))
+    combo = 0;
+  g_wb_map_fast = (held & zlr) == zlr;
+  if (combo)
+    held = (held & ~zlr) | (prev & held & zlr);
   for (unsigned i = 0; i < NKEYS; i++) {
     int now = (held & k_keys[i].button) != 0, was = (prev & k_keys[i].button) != 0;
     if (now != was)

@@ -71,3 +71,56 @@ void wb_keys_apply(void) {
     keys[k_moves[i].off / 4] = k_moves[i].port;
   debugPrintf("[keys] battle buttons: A drop weapon, B jump, X use, Y kick\n");
 }
+
+/* ------------------------------------------------- the map's time, faster
+ * The PC version runs the world map's time faster with Ctrl+Space; this one
+ * has nothing like it. Map_window::check (each frame on the map) hands the
+ * frame's time to Game::tick, which moves the parties, the clock, the
+ * triggers. That one call goes through wb_map_tick: with ZL + ZR held
+ * (wb_input.c) it is handed map_fast_forward times the time. The camera,
+ * the menus and the rest of the frame keep the real time. */
+#define MAP_TICK_CALL 0x322d94u /* in Map_window::check: bl Game::tick */
+#define GAME_TICK 0x32ac88u     /* Game::tick(float) */
+#define MAP_STUB_AT 0x25473cu   /* get_unicode_char (never called), after the frame limiter's stub */
+
+typedef void (*game_tick_fn)(void *game, float dt);
+static game_tick_fn g_game_tick;
+
+static void wb_map_tick(void *game, float dt) {
+  static int was;
+  int fast = g_wb_map_fast && g_wb_cfg.map_fast > 1;
+  if (fast != was) {
+    was = fast;
+    debugPrintf("[keys] map time %s\n", fast ? "faster (ZL + ZR)" : "normal");
+  }
+  g_game_tick(game, fast ? dt * (float)g_wb_cfg.map_fast : dt);
+}
+
+static uint32_t branch(uint32_t from, uint32_t to, int link) {
+  return (link ? 0xEB000000u : 0xEA000000u) | (((to - (from + 8)) >> 2) & 0x00FFFFFFu);
+}
+
+void wb_keys_patch_map_tick(void) {
+  if (g_wb_cfg.map_fast <= 1)
+    return;
+  uintptr_t base = (uintptr_t)g_wb_mod.load_virtbase;
+  uint32_t *call = (uint32_t *)(base + MAP_TICK_CALL), *stub = (uint32_t *)(base + MAP_STUB_AT);
+  if (*call != branch(MAP_TICK_CALL, GAME_TICK, 1) || *stub != 0xE59F1094u) {
+    debugPrintf("[keys] map fast-forward: code not as expected (0x%08x 0x%08x); off\n", (unsigned)*call,
+                (unsigned)*stub);
+    return;
+  }
+  g_game_tick = (game_tick_fn)(base + GAME_TICK);
+  /* r0 = the game, r1 = dt (softfp); lr is the call's return: a tail call */
+  uint32_t code[3] = {
+      0xE59FC000u, /* ldr r12, [pc, #0] */
+      0xE12FFF1Cu, /* bx  r12 (wb_map_tick) */
+      (uint32_t)(uintptr_t)wb_map_tick,
+  };
+  uint32_t bl = branch(MAP_TICK_CALL, MAP_STUB_AT, 1);
+  if (so_patch_code(stub, code, sizeof code) || so_patch_code(call, &bl, sizeof bl)) {
+    debugPrintf("[keys] map fast-forward: patch failed; off\n");
+    return;
+  }
+  debugPrintf("[keys] map fast-forward: ZL + ZR, x%d\n", g_wb_cfg.map_fast);
+}

@@ -32,6 +32,7 @@
 #include <switch.h>
 
 #include "dcr_setup.h"
+#include "rt_window.h"
 #include "util.h"
 #include "wb.h"
 
@@ -60,8 +61,11 @@ void wb_setup_video(RtSetupCtx *ctx) {
     rt_setup_stamp_set("video", st.m_crc32, (unsigned long)st.m_uncomp_size);
 }
 
-enum { V_IDLE, V_REQUESTED, V_PLAYING, V_DONE };
+/* V_SPIN: the film is over (or there is none) and the game has not shown
+ * its first frame yet: a small spinner until it does. */
+enum { V_IDLE, V_REQUESTED, V_PLAYING, V_SPIN, V_DONE };
 static volatile int g_state = V_IDLE;
+static int g_game_swapped; /* the game has presented a frame of its own */
 
 void wb_video_request(void) {
   if (!g_wb_cfg.intro_video) {
@@ -77,7 +81,7 @@ void wb_video_request(void) {
 static void service(int at_swap) {
   (void)at_swap;
   if (g_state == V_REQUESTED) {
-    g_state = V_DONE;
+    g_state = g_game_swapped ? V_DONE : V_SPIN;
     debugPrintf("[video] intro video: skipped (built without FFmpeg: tools/setup_deps.sh)\n");
   }
 }
@@ -90,7 +94,6 @@ static void service(int at_swap) {
 
 #include "rt_applet.h"
 #include "rt_audout.h"
-#include "rt_window.h"
 #include "wb_video_ff.h"
 
 /* opensles.c */
@@ -554,7 +557,7 @@ static void finish(void) {
     g_slot[i].cap = 0;
   }
   gl_release();
-  g_state = V_DONE;
+  g_state = g_game_swapped ? V_DONE : V_SPIN; /* until the game's first frame */
   debugPrintf("[video] %d pictures shown (%d between the game's calls), %d dropped%s; %.1f s\n", g_shown, g_mid,
               g_late, g_skipped ? ", skipped" : "", (double)(now_us() - g_started_at) / 1e6);
 }
@@ -566,7 +569,7 @@ static void service(int at_swap) {
     if (eglGetCurrentContext() == EGL_NO_CONTEXT)
       return; /* not the GL thread */
     if (start() != 0) {
-      g_state = V_DONE;
+      g_state = g_game_swapped ? V_DONE : V_SPIN;
       return;
     }
     g_state = V_PLAYING;
@@ -639,12 +642,71 @@ static void service(int at_swap) {
 
 #endif /* WB_VIDEO */
 
+/* ================================================================ spinner
+ * Eight squares in a ring, bottom right, one bright and turning ten times
+ * a second, drawn with scissored clears (no shader, nothing to set up) and
+ * presented between the game's GL calls like the film's pictures. The game
+ * compiles its shaders for some seconds more after the film (hardware
+ * 2026-12-13: black until its loading screen). */
+#include <EGL/egl.h>
+#include <GLES2/gl2.h>
+
+static void spin_poll(void) {
+  static uint64_t last_phase = ~0ull;
+  if (eglGetCurrentContext() == EGL_NO_CONTEXT)
+    return;
+  EGLSurface surf = eglGetCurrentSurface(EGL_DRAW);
+  if (surf == EGL_NO_SURFACE)
+    return;
+  uint64_t phase = armTicksToNs(armGetSystemTick()) / 100000000ull;
+  if (phase == last_phase)
+    return;
+  last_phase = phase;
+  GLint fbo, box[4];
+  GLfloat clear[4];
+  GLboolean sc = glIsEnabled(GL_SCISSOR_TEST);
+  glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fbo);
+  glGetIntegerv(GL_SCISSOR_BOX, box);
+  glGetFloatv(GL_COLOR_CLEAR_VALUE, clear);
+
+  int ww = 1280, wh = 720;
+  dcr_window_size(&ww, &wh);
+  int k = wh / 120; /* 6 px at 720p */
+  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  glDisable(GL_SCISSOR_TEST);
+  glClearColor(0, 0, 0, 1);
+  glClear(GL_COLOR_BUFFER_BIT);
+  glEnable(GL_SCISSOR_TEST);
+  static const int off[8][2] = {{0, 10}, {7, 7}, {10, 0}, {7, -7}, {0, -10}, {-7, -7}, {-10, 0}, {-7, 7}};
+  int cx = ww - 8 * k, cy = 8 * k, head = (int)(phase % 8);
+  for (int i = 0; i < 8; i++) {
+    int age = (head - i + 8) % 8; /* 0: the bright one, then fading behind it */
+    float v = age == 0 ? 0.9f : age == 1 ? 0.55f : age == 2 ? 0.35f : 0.18f;
+    /* a ring of radius 3k, squares of k */
+    glScissor(cx + off[i][0] * 3 * k / 10 - k / 2, cy + off[i][1] * 3 * k / 10 - k / 2, k, k);
+    glClearColor(v, v, v, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+  }
+  eglSwapBuffers(eglGetCurrentDisplay(), surf); /* Mesa's own: not the game's swap */
+
+  glScissor(box[0], box[1], box[2], box[3]);
+  if (!sc)
+    glDisable(GL_SCISSOR_TEST);
+  glClearColor(clear[0], clear[1], clear[2], clear[3]);
+  glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fbo);
+}
+
 void wb_video_poll(void) {
   if (g_state == V_REQUESTED || g_state == V_PLAYING)
     service(0);
+  else if (g_state == V_SPIN)
+    spin_poll();
 }
 
 void wb_video_at_swap(void) {
+  g_game_swapped = 1;
   if (g_state == V_REQUESTED || g_state == V_PLAYING)
     service(1);
+  else if (g_state == V_SPIN)
+    g_state = V_DONE; /* the game's own frames from here on */
 }

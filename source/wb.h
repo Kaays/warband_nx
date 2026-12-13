@@ -25,6 +25,7 @@ typedef struct {
   int profile;        /* [debug] profile (wb_prof.c) */
   int intro_video;    /* [display] intro_video (wb_video.c) */
   int button_layout;  /* [controls] button_layout: 0 port (B jump, A drop), 1 the game's */
+  int map_fast;       /* [controls] map_fast_forward: the map's time x this with ZL+ZR (0 off) */
 } WbConfig;
 extern WbConfig g_wb_cfg;
 
@@ -99,11 +100,18 @@ void wb_video_at_swap(void);
  * uploads): a due picture shown between them. */
 void wb_video_poll(void);
 
+/* wb_input.c: ZL + ZR held (the UI thread's last poll). */
+extern volatile int g_wb_map_fast;
+
 /* ---------------------------------------------------------- wb_keys.c */
 /* The battle buttons moved (A drops the weapon, B jumps, X uses, Y kicks)
  * unless [controls] button_layout = game; only actions still on the game's
  * defaults move. Once the game's controls are loaded (the main menu). */
 void wb_keys_apply(void);
+/* port_load: Map_window::check's Game::tick call through wb_map_tick, which
+ * runs the map's time [controls] map_fast_forward times as fast while ZL
+ * and ZR are held. */
+void wb_keys_patch_map_tick(void);
 
 /* ---------------------------------------------------------- wb_obb.c */
 /* Setup step: each OBB (a FAT image) extracted into its folder, once. */

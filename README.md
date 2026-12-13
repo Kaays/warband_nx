@@ -38,7 +38,8 @@ buttons so the weapon is not thrown away by accident:
 | Y | kick | use / talk |
 
 ZR attack, ZL block, R / L switch weapon, − map / town menu, D-pad left/right orders, R3 zoom, L3 first
-person: the game's own. `button_layout = game` in `config.ini` keeps the game's layout; buttons you rebind
+person: the game's own. **ZL + ZR held together on the world map: time runs faster** (like Ctrl+Space on the
+PC; `map_fast_forward = 4` in `config.ini`: off, 2, 3, 4, 6 or 8). `button_layout = game` in `config.ini` keeps the game's layout; buttons you rebind
 in the game's controls menu stay as you set them.
 
 **Some screens need the touch screen.** The port has no on-screen cursor: a few buttons the gamepad cannot

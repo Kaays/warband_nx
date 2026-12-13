@@ -12,7 +12,7 @@
 void dcr_config_locale(const char *lang, const char *country, int density);
 
 WbConfig g_wb_cfg = {.touch = 1, .obb_keep = 1, .lang = "en", .invert_y = 0, .cpu_mhz = 0,
-                     .intro_video = 1};
+                     .intro_video = 1, .map_fast = 4};
 
 static int g_boost = 1;
 static int g_lang = 0; /* index into k_langs */
@@ -63,6 +63,10 @@ static const CfgOpt k_opts[] = {
      "# game: the game's own (A jumps, B drops the weapon, Y uses, X kicks).\n"
      "# Buttons rebound in the game's controls menu stay as they are.",
      CFG_CHOICE, BUTTON_CHOICES, &g_wb_cfg.button_layout, 0, 0, 0, 0},
+    {"controls", "map_fast_forward", "4",
+     "On the world map, ZL + ZR held together run time this many times as fast\n"
+     "# (like Ctrl+Space on the PC): off, 2, 3, 4, 6 or 8.",
+     CFG_INT, "off,2,3,4,6,8", &g_wb_cfg.map_fast, 0, 0, 0, 0},
     {"controls", "touch_screen", "true",
      "The touch screen works in handheld.",
      CFG_BOOL, NULL, &g_wb_cfg.touch, 0, 0, 0, 0},
