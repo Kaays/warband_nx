@@ -89,6 +89,7 @@ static jvalue f_true(JObj *self, const JField *f) {
   if (!strcmp(f->name, "is_licensed")) {
     dcr_launch_ready();
     wb_input_set_ready();
+    wb_keys_apply(); /* the controls are loaded by now (initialize_stuff) */
   }
   return jv_z(1);
 }
@@ -112,6 +113,13 @@ static jvalue f_patch_obb(JObj *self, const JField *f) {
 static JNI_H_DECL(h_log_void) {
   (void)self, (void)a;
   debugPrintf("[jni] %s.%s()\n", m->cls->name, m->name);
+  return jv_none();
+}
+
+static JNI_H_DECL(h_intro_video) {
+  (void)self, (void)a;
+  debugPrintf("[jni] %s.%s()\n", m->cls->name, m->name);
+  wb_video_request();
   return jv_none();
 }
 
@@ -158,7 +166,7 @@ static const WbMethod k_methods[] = {
     {"mount_obb_files", NULL, h_log_void},
     {"show_soft_keyboard", NULL, h_show_keyboard},
     {"hide_soft_keyboard", NULL, h_hide_keyboard},
-    {"play_intro_video", NULL, h_log_void},
+    {"play_intro_video", NULL, h_intro_video},
     {"pause_app", NULL, h_log_void},
     {"get_unicode_char", NULL, h_unicode_char},
     {"finish", NULL, h_log_void},

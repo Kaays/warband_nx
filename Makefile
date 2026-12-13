@@ -19,4 +19,20 @@ PORT_NPDM_ADDRSPACE  := 2
 # The engine reads many small files (the extracted OBBs) with small freads.
 PORT_CFLAGS += -DRT_STDIO_READ_BUF=65536
 
+# The intro video (res/raw/mf_tegra.mp4): with FFmpeg (tools/build_ffmpeg.sh,
+# run by tools/setup_deps.sh) and Mesa in portlibs32/; without them the game
+# goes on as if it had played.
+ifneq ($(and $(wildcard $(CURDIR)/portlibs32/lib/libavcodec.a),$(wildcard $(CURDIR)/portlibs32/lib/libEGL.a)),)
+WB_VIDEO := 1
+PORT_CFLAGS += -DWB_VIDEO=1
+PORT_LIBS += -L$(CURDIR)/portlibs32/lib -lavformat -lavcodec -lavutil
+else
+WB_VIDEO := 0
+endif
+PORT_STAMP := $(PORT_STAMP)-video$(WB_VIDEO)
+
 include runtime/runtime.mk
+
+# FFmpeg assumes int-sized enums; devkitARM defaults to short ones. The one
+# file that touches FFmpeg's structs is built like FFmpeg (wb_video_ff.h).
+$(BUILD)/wb_video_ff.o: CFLAGS += -fno-short-enums

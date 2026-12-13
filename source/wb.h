@@ -23,6 +23,8 @@ typedef struct {
   int cpu_mhz;        /* [performance] cpu_mhz: index, 0 = the system's (wb_clock.c) */
   int gpu_mhz;        /* [performance] gpu_mhz: index, 0 = the system's */
   int profile;        /* [debug] profile (wb_prof.c) */
+  int intro_video;    /* [display] intro_video (wb_video.c) */
+  int button_layout;  /* [controls] button_layout: 0 port (B jump, A drop), 1 the game's */
 } WbConfig;
 extern WbConfig g_wb_cfg;
 
@@ -83,6 +85,20 @@ void wb_mem_report(int force);
 /* fopen of the game: the interface's language file it opens first becomes
  * that file plus the module's own text files (NULL: open path as asked). */
 const char *wb_lang_redirect(const char *path, const char *mode);
+
+/* ---------------------------------------------------------- wb_video.c */
+/* Setup step: res/raw/mf_tegra.mp4 out of the APK to videos/, once. */
+void wb_setup_video(RtSetupCtx *ctx);
+/* MBNativeActivity.play_intro_video: noted; played at the next swap. */
+void wb_video_request(void);
+/* port_gl_before_swap, on the GL thread: plays a requested video. */
+void wb_video_at_swap(void);
+
+/* ---------------------------------------------------------- wb_keys.c */
+/* The battle buttons moved (A drops the weapon, B jumps, X uses, Y kicks)
+ * unless [controls] button_layout = game; only actions still on the game's
+ * defaults move. Once the game's controls are loaded (the main menu). */
+void wb_keys_apply(void);
 
 /* ---------------------------------------------------------- wb_obb.c */
 /* Setup step: each OBB (a FAT image) extracted into its folder, once. */

@@ -290,6 +290,7 @@ uintptr_t port_gl_wrap(const char *name, uintptr_t real) {
 }
 
 void port_gl_before_swap(void) {
+  wb_video_at_swap();
   wb_fps_draw();
   wb_gltrace_before_swap();
 }

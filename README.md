@@ -2,7 +2,8 @@
 
 An **unofficial** native Nintendo Switch port of the **32-bit Android (armeabi-v7a) release of Mount & Blade:
 Warband 1.071, NVIDIA Tegra build** (`com.taleworlds.mbwarband`), on the
-[android32](https://github.com/aks796/android32) runtime. **Work in progress: not playable yet.**
+[android32](https://github.com/aks796/android32) runtime. **Work in progress:** playable at stock clocks,
+in English, German or Turkish.
 
 No game code or assets are included. You need your own copy of the game.
 
@@ -24,12 +25,33 @@ sdmc:/switch/warband_nx/
 The first start extracts the OBBs (FAT images) into `obb/main/` and `obb/patch/` with a progress bar. With
 `keep_obb_files = false` in `config.ini` the OBB files are emptied afterwards to free about 800 MB.
 
+## Controls
+
+The game's own gamepad support does most of it: menus, the map, battles. In battle the port moves four
+buttons so the weapon is not thrown away by accident:
+
+| Button | Port layout (default) | Game layout |
+|---|---|---|
+| A | drop weapon | jump |
+| B | jump | drop weapon |
+| X | use / talk | kick |
+| Y | kick | use / talk |
+
+ZR attack, ZL block, R / L switch weapon, − map / town menu, D-pad left/right orders, R3 zoom, L3 first
+person: the game's own. `button_layout = game` in `config.ini` keeps the game's layout; buttons you rebind
+in the game's controls menu stay as you set them.
+
+**Some screens need the touch screen.** The port has no on-screen cursor: a few buttons the gamepad cannot
+reach (for example *Next page* on the banner choice at the start) are tapped. Handheld only for those.
+
+The intro video plays at start (+, A or B skips it; `intro_video = false` turns it off).
+
 ## Build
 
 Linux with git and Docker:
 
 ```sh
-tools/setup_deps.sh          # once: libnx32 and Mesa
+tools/setup_deps.sh          # once: libnx32, Mesa and FFmpeg (--no-video: without the intro video)
 ./build.sh                   # -> warband_nx.nsp
 ./launcher/build.sh          # -> launcher/warband_nx.nro
 ```
@@ -40,7 +62,9 @@ tools/setup_deps.sh          # once: libnx32 and Mesa
   NativeActivity (onCreate, the lifecycle, the window, the input queue, HOME/sleep).
 - `source/wb_input.c`: the AInputQueue; touch and controllers as Android events (the Shield controller layout).
 - `source/wb_obb.c`, `source/wb_fat.c`: the OBBs extracted once; the OBB mount API answered with those folders.
-- `source/wb_jni.c`: the Java side (license, OBB paths, screen size).
+- `source/wb_jni.c`: the Java side (license, OBB paths, screen size, keyboard, intro video).
+- `source/wb_video.c`: the intro video (`res/raw/mf_tegra.mp4`, unpacked from the APK) with FFmpeg.
+- `source/wb_keys.c`: the battle buttons (`game_keys`).
 - FMOD Ex plays through the runtime's OpenSL ES.
 
 ## Legal

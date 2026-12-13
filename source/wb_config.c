@@ -11,7 +11,8 @@
 /* android_ndk.c: what AConfiguration tells the game (its language). */
 void dcr_config_locale(const char *lang, const char *country, int density);
 
-WbConfig g_wb_cfg = {.touch = 1, .obb_keep = 1, .lang = "en", .invert_y = 0, .cpu_mhz = 0};
+WbConfig g_wb_cfg = {.touch = 1, .obb_keep = 1, .lang = "en", .invert_y = 0, .cpu_mhz = 0,
+                     .intro_video = 1};
 
 static int g_boost = 1;
 static int g_lang = 0; /* index into k_langs */
@@ -21,6 +22,7 @@ static int g_lang = 0; /* index into k_langs */
  * them, else English (the Switch has no Turkish: set it here). */
 #define LANG_CHOICES "auto,en,de,tr"
 static const char *const k_langs[] = {"auto", "en", "de", "tr"};
+#define BUTTON_CHOICES "port,game"
 
 static const char *system_lang(void) {
   u64 code = 0;
@@ -41,6 +43,9 @@ static const CfgOpt k_opts[] = {
     {"display", "show_fps", "false",
      "Frames per second in the top-left corner.",
      CFG_BOOL, NULL, &g_wb_cfg.show_fps, 0, 0, 0, 0},
+    {"display", "intro_video", "true",
+     "The intro video at start (+, A or B skips it).",
+     CFG_BOOL, NULL, &g_wb_cfg.intro_video, 0, 0, 0, 0},
     {"game", "language", "auto",
      "The language the game starts in: auto (the console's: English or German),\n"
      "# en, de or tr (Turkish).",
@@ -53,6 +58,11 @@ static const CfgOpt k_opts[] = {
     {"controls", "invert_y", "false",
      "Invert the right stick's up/down.",
      CFG_BOOL, NULL, &g_wb_cfg.invert_y, 0, 0, 0, 0},
+    {"controls", "button_layout", "port",
+     "Battle buttons. port: A drops the weapon, B jumps, X uses, Y kicks.\n"
+     "# game: the game's own (A jumps, B drops the weapon, Y uses, X kicks).\n"
+     "# Buttons rebound in the game's controls menu stay as they are.",
+     CFG_CHOICE, BUTTON_CHOICES, &g_wb_cfg.button_layout, 0, 0, 0, 0},
     {"controls", "touch_screen", "true",
      "The touch screen works in handheld.",
      CFG_BOOL, NULL, &g_wb_cfg.touch, 0, 0, 0, 0},

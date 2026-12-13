@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build warband_nx.nsp in the AArch32 toolchain container (see runtime/tools/docker_build.sh).
-# First, once: tools/setup_deps.sh (libnx32, Mesa; --no-video skips FFmpeg, which this port does not use yet).
+# First, once: tools/setup_deps.sh (libnx32, Mesa, FFmpeg for the intro video).
 #   ./build.sh            warband_nx.nsp + warband_nx.build
 #   ./build.sh clean
 # Then: launcher/build.sh  -> launcher/warband_nx.nro (carries the NSP)

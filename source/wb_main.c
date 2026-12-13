@@ -58,7 +58,8 @@ static const char *const k_libs[] = {WB_FMOD_LIB, WB_LIB};
 
 /* After the APK is closed: the OBBs, which return at once once extracted. */
 static const RtSetupStep k_steps[] = {
-    {"obb", RT_STEP_AFTER_ZIP, 150, 1000, wb_setup_obb},
+    {"video", RT_STEP_WITH_ZIP, 150, 170, wb_setup_video},
+    {"obb", RT_STEP_AFTER_ZIP, 170, 1000, wb_setup_obb},
 };
 
 const RtSetupPlan port_setup_plan = {

@@ -2,7 +2,8 @@
 # setup_deps.sh -- fetch and build everything warband_nx links that is not in this
 # repository, once. Afterwards: ./build.sh && ./launcher/build.sh
 #
-#   tools/setup_deps.sh              libnx32, Mesa (this port needs no FFmpeg)
+#   tools/setup_deps.sh              libnx32, Mesa, FFmpeg
+#   tools/setup_deps.sh --no-video   without FFmpeg (no intro video)
 #
 # What it makes, and where:
 #   1. libnx32  github.com/aks796/libnx32 at LIBNX32_COMMIT -> deps/libnx32/prefix
@@ -11,10 +12,13 @@
 #   2. Mesa     github.com/aks796/mesa32 at MESA32_COMMIT (Mesa 20.1 nouveau
 #      + libdrm_nouveau), built against that libnx32 -> portlibs32/lib, include.
 #      Skipped when portlibs32/lib/libEGL.a exists.
+#   3. FFmpeg   n6.1.2, only the MP4 demuxer and the H.264, MPEG-4 and AAC
+#      decoders (tools/build_ffmpeg.sh) -> portlibs32/. Skipped when
+#      portlibs32/lib/libavcodec.a exists.
 #
 # Everything is compiled in the AArch32 toolchain container
 # (ghcr.io/vita2hos/devcontainer/vita2hos, DCR_TOOLCHAIN_IMAGE for another), so
-# the host needs only git and Docker. deps/ and portlibs32/ are
+# the host needs only git and Docker. deps/, portlibs32/ and build-ffmpeg/ are
 # ignored by git. To rebuild one step, delete its output and run this again.
 # MIT.
 set -eu
@@ -23,9 +27,10 @@ DEPS="$HERE/deps"
 IMAGE="${DCR_TOOLCHAIN_IMAGE:-ghcr.io/vita2hos/devcontainer/vita2hos:latest}"
 LIBNX32_COMMIT=35c0b5aeb84a5456ea1419d98fd833631bda4279
 MESA32_COMMIT=b02c9c5f9cf0b08c6e49d4c0ee52a2d8bfd7fd42
+VIDEO=1
 for a in "$@"; do
   case "$a" in
-    --no-video) ;; # accepted: there is no video step
+    --no-video) VIDEO=0 ;;
     -h|--help) sed -n '2,24p' "$0"; exit 0 ;;
     *) echo "setup_deps.sh: unknown option $a" >&2; exit 2 ;;
   esac
@@ -87,6 +92,16 @@ else
   [ -f "$DEPS/mesa32/prefix/lib/libEGL.a" ] || { echo "setup_deps.sh: Mesa did not build" >&2; exit 1; }
   mkdir -p "$HERE/portlibs32"
   cp -R "$DEPS/mesa32/prefix/lib" "$DEPS/mesa32/prefix/include" "$HERE/portlibs32/"
+fi
+
+# 3. FFmpeg -------------------------------------------------------------------
+if [ "$VIDEO" = 0 ]; then
+  say "FFmpeg: skipped (--no-video): the game is told each video finished at once"
+elif [ -f "$HERE/portlibs32/lib/libavcodec.a" ]; then
+  say "FFmpeg: portlibs32/ already has it"
+else
+  say "FFmpeg: building the video decoders"
+  DCR_LIBNX32="$LIBNX32" DCR_TOOLCHAIN_IMAGE="$IMAGE" "$HERE/tools/build_ffmpeg.sh"
 fi
 
 say "done"
