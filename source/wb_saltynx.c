@@ -78,6 +78,21 @@ static volatile FpsBlock *find_block(void) {
   return NULL;
 }
 
+/* Why there is no counter, once per port and step (the log, not a flood:
+ * this is tried every few seconds). 0xe01: no such port (no SaltyNX). */
+static void note(unsigned port, const char *step, Result rc) {
+  static unsigned seen[2];
+  static const char *const steps[] = {"connect", "shared memory (7)", "map", "block (6)", "block offset"};
+  unsigned bit = 0;
+  for (unsigned k = 0; k < sizeof steps / sizeof *steps; k++)
+    if (!strcmp(step, steps[k]))
+      bit = 1u << k;
+  if (seen[port] & bit)
+    return;
+  seen[port] |= bit;
+  debugPrintf("[saltynx] %s: %s failed (0x%x)\n", port ? "InjectServ" : "SaltySD", step, (unsigned)rc);
+}
+
 static void attach(void) {
   static int told;
   if ((g_block = find_block()))
@@ -89,8 +104,11 @@ static void attach(void) {
   static const char *const names[] = {"SaltySD", "InjectServ"};
   for (unsigned i = 0; i < 2 && !g_block; i++) {
     Handle h = INVALID_HANDLE;
-    if (R_FAILED(svcConnectToNamedPort(&h, names[i])))
+    Result crc = svcConnectToNamedPort(&h, names[i]);
+    if (R_FAILED(crc)) {
+      note(i, "connect", crc);
       continue;
+    }
     Service s;
     memset(&s, 0, sizeof s);
     s.session = h;
@@ -100,17 +118,25 @@ static void attach(void) {
                                   .out_handles = &mem);
       if (R_SUCCEEDED(rc)) {
         shmemLoadRemote(&g_shm, mem, PAGE_SIZE, Perm_Rw);
-        if (R_SUCCEEDED(shmemMap(&g_shm)))
+        Result mrc = shmemMap(&g_shm);
+        if (R_SUCCEEDED(mrc))
           g_page = shmemGetAddr(&g_shm);
-        else
+        else {
+          note(i, "map", mrc);
           shmemClose(&g_shm);
-      }
+        }
+      } else
+        note(i, "shared memory (7)", rc);
     }
     g_block = find_block();
     if (g_page && !g_block) {
       u64 size = BLOCK_ALLOC, off = 0;
-      if (R_SUCCEEDED(serviceDispatchInOut(&s, 6, size, off, .in_send_pid = true)) &&
-          off <= PAGE_SIZE - BLOCK_ALLOC && off % 4 == 0) {
+      Result arc = serviceDispatchInOut(&s, 6, size, off, .in_send_pid = true);
+      if (R_FAILED(arc))
+        note(i, "block (6)", arc);
+      else if (off > PAGE_SIZE - BLOCK_ALLOC || off % 4)
+        note(i, "block offset", (Result)off);
+      if (R_SUCCEEDED(arc) && off <= PAGE_SIZE - BLOCK_ALLOC && off % 4 == 0) {
         memset(g_page + off, 0, BLOCK_ALLOC);
         g_block = (volatile FpsBlock *)(g_page + off);
         g_block->magic = NXFPS_MAGIC;
@@ -179,8 +205,13 @@ static void run(void *arg) {
 }
 
 void wb_saltynx_start(void) {
-  if (g_running || !g_wb_cfg.saltynx)
+  if (g_running)
     return;
+  if (!g_wb_cfg.saltynx) {
+    debugPrintf("[saltynx] off ([display] saltynx = false)\n");
+    return;
+  }
+  debugPrintf("[saltynx] looking for SaltyNX\n");
   g_stop = 0;
   if (R_FAILED(threadCreate(&g_thread, run, NULL, NULL, 0x4000, 0x3B, -2)))
     return;
