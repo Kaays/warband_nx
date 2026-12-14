@@ -78,26 +78,14 @@ static volatile FpsBlock *find_block(void) {
   return NULL;
 }
 
-/* One more session for the request, if the process is at its limit and
- * may raise it. */
-static void session_room(void) {
-  u64 raw = 0;
-  if (R_FAILED(svcGetInfo(&raw, InfoType_ResourceLimit, INVALID_HANDLE, 0)) || !raw)
-    return;
-  Handle limit = (Handle)raw;
-  s64 cur = 0, max = 0;
-  if (R_SUCCEEDED(svcGetResourceLimitCurrentValue(&cur, limit, LimitableResource_Sessions)) &&
-      R_SUCCEEDED(svcGetResourceLimitLimitValue(&max, limit, LimitableResource_Sessions)) && cur >= max &&
-      envIsSyscallHinted(0x7E))
-    svcSetResourceLimitLimitValue(limit, LimitableResource_Sessions, (u64)max + 4);
-  svcCloseHandle(limit);
-}
-
 static void attach(void) {
   static int told;
   if ((g_block = find_block()))
     return;
-  session_room();
+  /* No raising the session limit when it is full (hl2_nx does): that
+   * syscall (0x7E) is privileged, outside this program's NPDM, and the
+   * kernel ends the process for it (the hint says every syscall is there in
+   * a 32-bit program). At the limit the connect below just fails. */
   static const char *const names[] = {"SaltySD", "InjectServ"};
   for (unsigned i = 0; i < 2 && !g_block; i++) {
     Handle h = INVALID_HANDLE;

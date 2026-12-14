@@ -18,7 +18,7 @@ GLES through Mesa, sound, controllers, files. The only port-specific code is in 
 
 **No game code or game data is included.** You need your own copy of the game (the APK and its two OBB files).
 
-- **Version:** 1.0.0. The full campaign is playable at the console's stock clocks.
+- **Version:** 1.0.1. The full campaign is playable at the console's stock clocks.
 - **Languages:** English, English (UK), German, French, Spanish, Polish, Czech, Hungarian, Turkish.
 - **Tested on:** Switch Lite (handheld), firmware 23.0.1, Atmosphère 1.12.2. Docked play at 1080p is supported,
   but less tested.
