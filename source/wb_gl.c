@@ -429,10 +429,46 @@ void port_gl_before_swap(void) {
   wb_gltrace_before_swap();
 }
 
+/* Frame pacing, for the log: how many of the screen's 16.7 ms refreshes
+ * each frame took, counted over 20 s. An FPS counter's average hides a
+ * lone long frame (one of 50 ms among 33 ms ones: still "30"), which the eye
+ * sees as the game slowing down for a moment; this shows them. Loading
+ * screens' long frames are left out (over 250 ms). */
+static void pace(void) {
+  static uint64_t prev, since;
+  static uint32_t n[5], longest_us;
+  uint64_t now = armGetSystemTick(), f = armGetSystemTickFreq();
+  if (!since)
+    since = now;
+  if (prev) {
+    uint64_t us = (now - prev) * 1000000ull / f;
+    if (us < 250000) {
+      unsigned r = (unsigned)((us + 8333) / 16667); /* refreshes, rounded */
+      n[r < 1 ? 1 : r > 4 ? 4 : r]++;
+      if (us > longest_us)
+        longest_us = (uint32_t)us;
+    } else {
+      n[0]++;
+    }
+  }
+  prev = now;
+  if (now - since >= 20 * f) {
+    uint32_t all = n[1] + n[2] + n[3] + n[4];
+    if (all)
+      debugPrintf("[pace] 20 s, %u frames (%u fps): 1 refresh %u, 2: %u, 3: %u, 4+: %u; longest %u ms%s\n",
+                  all, all / 20, n[1], n[2], n[3], n[4], longest_us / 1000,
+                  n[0] ? " (and loading frames)" : "");
+    memset(n, 0, sizeof n);
+    longest_us = 0;
+    since = now;
+  }
+}
+
 void port_gl_after_swap(uint32_t frame) {
   if (frame == 1)
     dcr_boost_first_picture();
   dcr_boost_launch_tick();
+  pace();
   wb_saltynx_frame();
   wb_gltrace_after_swap(frame);
 }
