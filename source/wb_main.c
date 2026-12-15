@@ -143,21 +143,27 @@ static volatile uint32_t g_spin_waits;
 
 /* The game's application object comes in (r4 in the loop): its minimum
  * frame time, a float at +16, is 1 / max_framerate (initialize_stuff,
- * 0x256454: the game's 30). [display] fps_limit = 60 lowers it to 1/60 --
- * here, as the loop reads it again on every turn; vsync (swap interval 1)
- * keeps the frames at the screen's 60 Hz at most. */
+ * 0x256454: the game's 30), and the loop reads it again on every turn.
+ * The screen is vsynced at 60 Hz (swap interval 1), so a frame is shown for
+ * a whole number of 16.7 ms refreshes, and a limit of exactly 33.3 ms (or
+ * 16.7) puts a frame now and then just past its refresh: that one stays 50
+ * ms (33.3) -- the game seeming to slow down for a moment while the FPS
+ * counter's average stays at 30 (or shows 59). So the limit is set under
+ * the refreshes and vsync rounds it up to them:
+ *   [display] fps_limit = 30: 31 ms -> every frame on the second refresh;
+ *   [display] fps_limit = 60: none  -> vsync alone, every refresh. */
 #define WB_APP_MIN_FRAME 16
 
 void wb_frame_wait(void *app) {
   g_spin_waits++;
-  if (g_wb_cfg.fps_limit == 60 && app) {
+  if (app) {
     volatile float *min = (volatile float *)((char *)app + WB_APP_MIN_FRAME);
-    const float target = 1.0f / 60.0f;
+    const float target = g_wb_cfg.fps_limit == 60 ? 0.0f : 0.031f;
     if (*min > target + 1e-5f) {
       static int told;
       if (!told++)
-        debugPrintf("[wb] frame limiter: the game's %.1f ms (%d fps) -> %.1f ms (60 fps)\n", (double)(*min * 1000.0f),
-                    (int)(1.0f / *min + 0.5f), (double)(target * 1000.0f));
+        debugPrintf("[wb] frame limiter: the game's %.1f ms -> %.1f ms (%d fps on the 60 Hz vsync)\n",
+                    (double)(*min * 1000.0f), (double)(target * 1000.0f), g_wb_cfg.fps_limit == 60 ? 60 : 30);
       *min = target;
       return; /* the loop looks again at once */
     }
