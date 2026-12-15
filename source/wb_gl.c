@@ -432,8 +432,9 @@ void port_gl_before_swap(void) {
 /* Frame pacing, for the log: how many of the screen's 16.7 ms refreshes
  * each frame took, counted over 20 s. An FPS counter's average hides a
  * lone long frame (one of 50 ms among 33 ms ones: still "30"), which the eye
- * sees as the game slowing down for a moment; this shows them. Loading
- * screens' long frames are left out (over 250 ms). */
+ * sees as the game slowing down for a moment; this shows them, in the 20 s
+ * where some frame missed its refresh. Loading screens' long frames are left
+ * out (over 250 ms). */
 static void pace(void) {
   static uint64_t prev, since;
   static uint32_t n[5], longest_us;
@@ -454,7 +455,9 @@ static void pace(void) {
   prev = now;
   if (now - since >= 20 * f) {
     uint32_t all = n[1] + n[2] + n[3] + n[4];
-    if (all)
+    /* only when some frame missed its refresh: 2+ at 60 fps, 3+ at 30 */
+    uint32_t late = g_wb_cfg.fps_limit == 60 ? n[2] + n[3] + n[4] : n[3] + n[4];
+    if (all && late)
       debugPrintf("[pace] 20 s, %u frames (%u fps): 1 refresh %u, 2: %u, 3: %u, 4+: %u; longest %u ms%s\n",
                   all, all / 20, n[1], n[2], n[3], n[4], longest_us / 1000,
                   n[0] ? " (and loading frames)" : "");
