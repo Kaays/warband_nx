@@ -18,6 +18,9 @@ PORT_NPDM_MAIN_STACK := 0x200000
 PORT_NPDM_ADDRSPACE  := 2
 # The engine reads many small files (the extracted OBBs) with small freads.
 PORT_CFLAGS += -DRT_STDIO_READ_BUF=65536
+# Thread stacks of 4 MB at least: Stats_window::check (the character screen's
+# statistics) puts 1.15 MB on its thread's stack, past the runtime's 1 MB.
+PORT_CFLAGS += -DRT_PTHREAD_DEFAULT_STACK=0x400000 -DRT_PTHREAD_MIN_STACK=0x400000
 # The settings screen shows it under the logo.
 PORT_CFLAGS += -DWB_PORT_VERSION=\"$(PORT_NPDM_VERSION)\"
 

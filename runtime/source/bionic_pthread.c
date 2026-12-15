@@ -71,8 +71,17 @@ size_t dcr_readable(uint32_t p, size_t want);
 #define B_KEYS_MAX 256
 #define BMUTEX_MAGIC 0x4d555458u /* 'MUTX' */
 #define BSEM_MAGIC 0x53454d41u   /* 'SEMA' */
-#define DEFAULT_STACK (1024 * 1024)
-#define MIN_STACK (128 * 1024)
+/* A port can raise both (its Makefile's PORT_CFLAGS): a game with a large
+ * frame on some thread's stack (warband: 1.15 MB in one function) runs off
+ * the end of 1 MB here, where a phone's memory below the stack hid it. */
+#ifndef RT_PTHREAD_DEFAULT_STACK
+#define RT_PTHREAD_DEFAULT_STACK (1024 * 1024)
+#endif
+#ifndef RT_PTHREAD_MIN_STACK
+#define RT_PTHREAD_MIN_STACK (128 * 1024)
+#endif
+#define DEFAULT_STACK RT_PTHREAD_DEFAULT_STACK
+#define MIN_STACK RT_PTHREAD_MIN_STACK
 
 /* =============================== registry ================================= */
 static Mutex g_reg_lock;
@@ -421,7 +430,7 @@ int b_pthread_attr_setschedparam(b_pthread_attr_t *a, const struct b_sched_param
 }
 int b_pthread_attr_getstacksize(const b_pthread_attr_t *a, size_t *s) {
   if (s)
-    *s = a && a->stack_size ? a->stack_size : 1024 * 1024;
+    *s = a && a->stack_size ? a->stack_size : DEFAULT_STACK;
   return 0;
 }
 int b_pthread_attr_getschedparam(const b_pthread_attr_t *a, struct b_sched_param *p) {
