@@ -30,7 +30,8 @@
  * SPACE, PERIOD, DEL (backspace), ENTER. So the console's keyboard opens
  * (swkbd) and what was typed goes in as those presses, the old text deleted
  * first -- one character a frame, as the game keeps only the last character
- * of a frame. Turkish letters become their plain Latin ones (the game's
+ * of a frame -- and ENTER at the end, the IME's Done: without it the text
+ * box stays in typing and keeps the gamepad's buttons (no more tabs). Turkish letters become their plain Latin ones (the game's
  * name font and key handler know ASCII only).
  * MIT.
  */
@@ -345,6 +346,7 @@ static void key_event(int code, int down) {
 #define KEY_SPACE      62
 #define KEY_PERIOD     56
 #define KEY_DEL        67
+#define KEY_ENTER      66 /* the IME's Done: the game leaves the text box */
 #define CLEAR_DELS     16  /* backspaces before the new text (the box starts empty; 40 made the name show up seconds late) */
 #define TEXT_MAX       28
 
@@ -406,6 +408,15 @@ static void queue_text(const char *text) {
     }
     len++;
   }
+  g_keys[g_nkeys++] = KEY_ENTER;
+}
+
+/* The keyboard closed with nothing typed: the box keeps its text, but the
+ * game still has to be told the typing is over (Done), or the text box
+ * keeps the gamepad's buttons (LB/RB no longer change tabs). */
+static void queue_done(void) {
+  g_nkeys = g_next_key = 0;
+  g_keys[g_nkeys++] = KEY_ENTER;
 }
 
 static void run_keyboard(void) {
@@ -424,7 +435,8 @@ static void run_keyboard(void) {
   rc = swkbdShow(&kbd, out, sizeof out);
   swkbdClose(&kbd);
   if (R_FAILED(rc)) {
-    debugPrintf("[input] keyboard: closed without text (0x%x)\n", (unsigned)rc);
+    debugPrintf("[input] keyboard: closed without text (0x%x): Enter only\n", (unsigned)rc);
+    queue_done();
     return;
   }
   queue_text(out);
