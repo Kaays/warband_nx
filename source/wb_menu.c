@@ -45,7 +45,7 @@ extern const unsigned char wb_art_bg[], wb_art_bg_end[], wb_art_logo[], wb_art_l
 #endif
 
 /* ------------------------------------------------------------- the rows */
-typedef enum { K_BOOL, K_LANG, K_RES, K_BUTTONS, K_FF, K_MHZ } Kind;
+typedef enum { K_BOOL, K_LANG, K_RES, K_BUTTONS, K_FF, K_MHZ, K_FPS } Kind;
 
 typedef struct {
   const char *section, *key;
@@ -53,7 +53,7 @@ typedef struct {
 } Row;
 
 enum {
-  I_LANG, I_RES, I_INTRO, I_BUTTONS, I_FF, I_INVERT, I_TOUCH, I_CPU, I_GPU, I_RAM, I_BOOST, I_SALTY, I_OBB,
+  I_LANG, I_RES, I_FPS, I_INTRO, I_BUTTONS, I_FF, I_INVERT, I_TOUCH, I_CPU, I_GPU, I_RAM, I_BOOST, I_SALTY, I_OBB,
   I_MENU,
   NITEMS
 };
@@ -61,6 +61,7 @@ enum {
 static const Row k_rows[NITEMS] = {
     [I_LANG] = {"game", "language", K_LANG},
     [I_RES] = {"display", "resolution", K_RES},
+    [I_FPS] = {"display", "fps_limit", K_FPS},
     [I_INTRO] = {"display", "intro_video", K_BOOL},
     [I_BUTTONS] = {"controls", "button_layout", K_BUTTONS},
     [I_FF] = {"controls", "map_fast_forward", K_FF},
@@ -94,11 +95,11 @@ static const Ui k_ui[] = {
      "Up/Down: choose    Left/Right or A: change    +: start",
      "Changes are written to config.ini when the game starts.", "Auto", "Stock", "Port (A drop, B jump)",
      "Game (A jump, B drop)",
-     {"Language", "Resolution", "Intro video", "Battle buttons", "Map: ZL+ZR speed", "Invert right stick Y",
+     {"Language", "Resolution", "Frame rate limit", "Intro video", "Battle buttons", "Map: ZL+ZR speed", "Invert right stick Y",
       "Touch screen", "CPU clock", "GPU clock", "RAM clock", "CPU boost when loading", "Status Monitor FPS",
       "Keep the OBB files", "This screen at start"},
      {"The language of the game and of this screen.",
-      "720, 1080, or Auto: 1080 when docked at start, 720 in handheld.",
+      "720, 1080, or Auto: 1080 when docked at start, 720 in handheld.", "30: the game's own. 60: smoother where the console keeps up (battles dip).",
       "The NVIDIA intro at start (+, A or B skips it).",
       "Port: A drop, B jump, X use, Y kick. Game: A jump, B drop, X kick.",
       "On the world map, ZL + ZR held run time this many times as fast.",
@@ -116,11 +117,11 @@ static const Ui k_ui[] = {
      "Auf/Ab: wählen    Links/Rechts oder A: ändern    +: starten",
      "Änderungen werden beim Spielstart in config.ini gespeichert.", "Auto", "Stock",
      "Port (A ablegen, B Sprung)", "Spiel (A Sprung, B ablegen)",
-     {"Sprache", "Auflösung", "Intro-Video", "Kampftasten", "Karte: ZL+ZR Tempo", "Rechter Stick Y invertiert",
+     {"Sprache", "Auflösung", "Bildraten-Limit", "Intro-Video", "Kampftasten", "Karte: ZL+ZR Tempo", "Rechter Stick Y invertiert",
       "Touchscreen", "CPU-Takt", "GPU-Takt", "RAM-Takt", "CPU-Boost beim Laden", "Status-Monitor-FPS",
       "OBB-Dateien behalten", "Dieser Bildschirm beim Start"},
      {"Die Sprache des Spiels und dieses Bildschirms.",
-      "720, 1080 oder Auto: 1080 im Dock beim Start, 720 im Handheld-Modus.",
+      "720, 1080 oder Auto: 1080 im Dock beim Start, 720 im Handheld-Modus.", "30: wie im Spiel. 60: flüssiger, wo die Konsole mithält (Kämpfe fallen ab).",
       "Das NVIDIA-Intro beim Start (+, A oder B überspringt es).",
       "Port: A ablegen, B Sprung, X benutzen, Y Tritt. Spiel: A Sprung, B ablegen.",
       "Auf der Weltkarte läuft die Zeit mit ZL + ZR so viel schneller.",
@@ -138,11 +139,11 @@ static const Ui k_ui[] = {
      "Haut/Bas : choisir    Gauche/Droite ou A : modifier    + : lancer",
      "Les changements sont écrits dans config.ini au lancement du jeu.", "Auto", "Stock",
      "Port (A lâcher, B sauter)", "Jeu (A sauter, B lâcher)",
-     {"Langue", "Résolution", "Vidéo d'introduction", "Touches de combat", "Carte : vitesse ZL+ZR",
+     {"Langue", "Résolution", "Limite d'images/s", "Vidéo d'introduction", "Touches de combat", "Carte : vitesse ZL+ZR",
       "Stick droit Y inversé", "Écran tactile", "Fréquence CPU", "Fréquence GPU", "Fréquence RAM", "Boost CPU au chargement",
       "FPS de Status Monitor", "Garder les fichiers OBB", "Cet écran au démarrage"},
      {"La langue du jeu et de cet écran.",
-      "720, 1080 ou Auto : 1080 sur la station au démarrage, 720 en portable.",
+      "720, 1080 ou Auto : 1080 sur la station au démarrage, 720 en portable.", "30 : celle du jeu. 60 : plus fluide si la console suit (baisses en bataille).",
       "L'intro NVIDIA au démarrage (+, A ou B la passe).",
       "Port : A lâcher, B sauter, X utiliser, Y pied. Jeu : A sauter, B lâcher.",
       "Sur la carte du monde, ZL + ZR maintenus accélèrent le temps d'autant.",
@@ -160,12 +161,12 @@ static const Ui k_ui[] = {
      "Arriba/Abajo: elegir    Izquierda/Derecha o A: cambiar    +: iniciar",
      "Los cambios se guardan en config.ini al iniciar el juego.", "Auto", "Stock",
      "Port (A soltar, B saltar)", "Juego (A saltar, B soltar)",
-     {"Idioma", "Resolución", "Vídeo de introducción", "Botones de combate", "Mapa: velocidad ZL+ZR",
+     {"Idioma", "Resolución", "Límite de FPS", "Vídeo de introducción", "Botones de combate", "Mapa: velocidad ZL+ZR",
       "Invertir Y del stick derecho", "Pantalla táctil", "Frecuencia de CPU", "Frecuencia de GPU", "Frecuencia de RAM", 
       "Impulso de CPU al cargar", "FPS de Status Monitor", "Conservar los archivos OBB",
       "Esta pantalla al iniciar"},
      {"El idioma del juego y de esta pantalla.",
-      "720, 1080 o Auto: 1080 en la base al iniciar, 720 en modo portátil.",
+      "720, 1080 o Auto: 1080 en la base al iniciar, 720 en modo portátil.", "30: el del juego. 60: más fluido si la consola puede (bajadas en batallas).",
       "La intro de NVIDIA al iniciar (+, A o B la saltan).",
       "Port: A soltar, B saltar, X usar, Y patada. Juego: A saltar, B soltar.",
       "En el mapa del mundo, ZL + ZR pulsados aceleran el tiempo tantas veces.",
@@ -183,11 +184,11 @@ static const Ui k_ui[] = {
      "Góra/Dół: wybór    Lewo/Prawo lub A: zmiana    +: start",
      "Zmiany zostaną zapisane w config.ini przy starcie gry.", "Auto", "Stock",
      "Port (A upuść, B skok)", "Gra (A skok, B upuść)",
-     {"Język", "Rozdzielczość", "Wideo wprowadzające", "Przyciski w walce", "Mapa: tempo ZL+ZR",
+     {"Język", "Rozdzielczość", "Limit klatek", "Wideo wprowadzające", "Przyciski w walce", "Mapa: tempo ZL+ZR",
       "Odwróć oś Y prawej gałki", "Ekran dotykowy", "Taktowanie CPU", "Taktowanie GPU", "Taktowanie RAM", 
       "CPU boost przy wczytywaniu", "FPS w Status Monitor", "Zachowaj pliki OBB", "Ten ekran przy starcie"},
      {"Język gry i tego ekranu.",
-      "720, 1080 lub Auto: 1080 w stacji przy starcie, 720 w trybie przenośnym.",
+      "720, 1080 lub Auto: 1080 w stacji przy starcie, 720 w trybie przenośnym.", "30: limit gry. 60: płynniej, gdy konsola nadąża (w bitwach spadki).",
       "Intro NVIDIA przy starcie (+, A lub B je pomija).",
       "Port: A upuść, B skok, X użyj, Y kopnij. Gra: A skok, B upuść.",
       "Na mapie świata przytrzymanie ZL + ZR przyspiesza czas tyle razy.",
@@ -205,12 +206,12 @@ static const Ui k_ui[] = {
      "Nahoru/Dolů: výběr    Vlevo/Vpravo nebo A: změnit    +: spustit",
      "Změny se uloží do config.ini při spuštění hry.", "Auto", "Stock",
      "Port (A odhodit, B skok)", "Hra (A skok, B odhodit)",
-     {"Jazyk", "Rozlišení", "Úvodní video", "Tlačítka v boji", "Mapa: rychlost ZL+ZR",
+     {"Jazyk", "Rozlišení", "Limit snímků", "Úvodní video", "Tlačítka v boji", "Mapa: rychlost ZL+ZR",
       "Obrátit osu Y pravé páčky", "Dotyková obrazovka", "Takt CPU", "Takt GPU", "Takt RAM", 
       "Zrychlení CPU při načítání", "FPS pro Status Monitor", "Ponechat soubory OBB",
       "Tato obrazovka při spuštění"},
      {"Jazyk hry a této obrazovky.",
-      "720, 1080 nebo Auto: 1080 v doku při spuštění, 720 v ručním režimu.",
+      "720, 1080 nebo Auto: 1080 v doku při spuštění, 720 v ručním režimu.", "30: limit hry. 60: plynulejší, kde konzole stíhá (v bitvách klesá).",
       "Úvod NVIDIA při spuštění (+, A nebo B jej přeskočí).",
       "Port: A odhodit, B skok, X použít, Y kop. Hra: A skok, B odhodit.",
       "Na mapě světa podržení ZL + ZR zrychlí čas tolikrát.",
@@ -228,11 +229,11 @@ static const Ui k_ui[] = {
      "Fel/Le: választás    Balra/Jobbra vagy A: módosítás    +: indítás",
      "A változások a játék indításakor a config.ini-be kerülnek.", "Auto", "Stock",
      "Port (A eldob, B ugrás)", "Játék (A ugrás, B eldob)",
-     {"Nyelv", "Felbontás", "Bevezető videó", "Harci gombok", "Térkép: ZL+ZR sebesség",
+     {"Nyelv", "Felbontás", "Képkocka-korlát", "Bevezető videó", "Harci gombok", "Térkép: ZL+ZR sebesség",
       "Jobb kar Y fordítva", "Érintőképernyő", "CPU órajel", "GPU órajel", "RAM órajel", "CPU gyorsítás betöltéskor",
       "Status Monitor FPS", "OBB fájlok megtartása", "Ez a képernyő indításkor"},
      {"A játék és ennek a képernyőnek a nyelve.",
-      "720, 1080 vagy Auto: dokkolva indításkor 1080, kézi módban 720.",
+      "720, 1080 vagy Auto: dokkolva indításkor 1080, kézi módban 720.", "30: a játéké. 60: simább, ahol a konzol bírja (csatákban eshet).",
       "Az NVIDIA bevezető indításkor (+, A vagy B átugorja).",
       "Port: A eldob, B ugrás, X használ, Y rúgás. Játék: A ugrás, B eldob.",
       "A világtérképen a nyomva tartott ZL + ZR ennyiszer gyorsítja az időt.",
@@ -250,11 +251,11 @@ static const Ui k_ui[] = {
      "Yukarı/Aşağı: seç    Sol/Sağ ya da A: değiştir    +: başlat",
      "Değişiklikler oyun başlarken config.ini'ye yazılır.", "Otomatik", "Stock",
      "Port (A bırak, B zıpla)", "Oyun (A zıpla, B bırak)",
-     {"Dil", "Çözünürlük", "Açılış videosu", "Savaş tuşları", "Harita: ZL+ZR hızı", "Sağ analog Y ters",
+     {"Dil", "Çözünürlük", "FPS sınırı", "Açılış videosu", "Savaş tuşları", "Harita: ZL+ZR hızı", "Sağ analog Y ters",
       "Dokunmatik ekran", "CPU hızı", "GPU hızı", "RAM hızı", "Yüklemede CPU takviyesi", "Status Monitor FPS",
       "OBB dosyalarını tut", "Başlangıçta bu ekran"},
      {"Oyunun ve bu ekranın dili.",
-      "720, 1080 ya da Otomatik: başlarken dock'taysa 1080, elde 720.",
+      "720, 1080 ya da Otomatik: başlarken dock'taysa 1080, elde 720.", "30: oyunun kendi sınırı. 60: konsol yetiştiği yerde akıcı (savaşta düşer).",
       "Başlangıçtaki NVIDIA videosu (+, A ya da B geçer).",
       "Port: A bırak, B zıpla, X kullan, Y tekme. Oyun: A zıpla, B bırak, X tekme.",
       "Dünya haritasında ZL + ZR basılıyken zaman bu kadar kat hızlı akar.",
@@ -420,6 +421,9 @@ static void value_text(const Row *r, const Ui *u, char *out, size_t cap) {
       snprintf(out, cap, "%s", u->off);
     else
       snprintf(out, cap, "x%s", v);
+    return;
+  case K_FPS:
+    snprintf(out, cap, "%s FPS", v);
     return;
   case K_MHZ:
     if (!strcmp(v, "stock"))

@@ -88,6 +88,7 @@ chose. It covers:
 |---|---|---|
 | Language | 9 languages | The game's and this screen's. The default is the console's language when the game has it, English otherwise. |
 | Resolution | Auto, 720p, 1080p | Auto: 1080p if docked when the game starts, 720p in handheld. |
+| Frame rate limit | 30 / 60 FPS | 30 is the game's own. 60 is smoother where the console keeps up; big battles and the world map can dip below it at stock clocks. |
 | Intro video | On / Off | The NVIDIA intro (+, A or B skips it). |
 | Battle buttons | Port / Game | See [Controls](#controls). |
 | Map: ZL+ZR speed | Off, ×2, ×3, ×4, ×6, ×8 | How fast time runs on the world map while ZL + ZR are held. |

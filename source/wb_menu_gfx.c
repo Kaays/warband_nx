@@ -322,22 +322,25 @@ void mg_shutdown(void) {
 
 /* ------------------------------------------------------------ the rows */
 #define ROWS_Y 206
-#define ROW_H 25
+#define ROW_H 25      /* at most; less when there are more rows */
+#define ROWS_LAST 600 /* the last row's ("quit") baseline at most: the help is under it */
 
 const uint32_t *mg_draw(const MgView *v) {
   memcpy(g_canvas, g_base, (size_t)MG_W * MG_H * 4);
   const uint32_t ink = rgba(48, 32, 14, 255), sel_ink = rgba(132, 26, 10, 255);
-  int y = ROWS_Y;
+  int y = ROWS_Y, row_h = ROW_H;
+  if (v->nrows > 1 && ROWS_Y + 18 + (v->nrows - 1) * row_h > ROWS_LAST)
+    row_h = (ROWS_LAST - ROWS_Y - 18) / (v->nrows - 1); /* 18: start's and quit's extra room */
   for (int i = 0; i < v->nrows; i++) {
     const MgRow *r = &v->rows[i];
     int me = i == v->sel;
     if (r->kind == 2)
       y += 8; /* a little room before "quit" */
     if (me)
-      fill(g_canvas, INX0 - 6, y - 21, INX1 + 6, y + 7, rgba(90, 58, 20, 255), 60);
+      fill(g_canvas, INX0 - 6, y - row_h + 4, INX1 + 6, y + 7, rgba(90, 58, 20, 255), 60);
     if (r->kind) { /* start / quit: centred, larger */
       text(g_canvas, (PX0 + PX1) / 2, y, 27, me ? sel_ink : ink, 1, r->label, 0);
-      y += ROW_H + (r->kind == 1 ? 10 : 0);
+      y += row_h + (r->kind == 1 ? 10 : 0);
       continue;
     }
     text(g_canvas, INX0, y, 22, me ? sel_ink : ink, 0, r->label, 0);
@@ -349,7 +352,7 @@ const uint32_t *mg_draw(const MgView *v) {
         snprintf(buf, sizeof buf, "%s", r->value);
       text(g_canvas, INX1, y, 22, me ? sel_ink : rgba(70, 50, 24, 255), 2, buf, 0);
     }
-    y += ROW_H;
+    y += row_h;
   }
   /* the selected option's help, at the foot of the panel */
   if (v->help)

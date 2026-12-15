@@ -141,8 +141,27 @@ static void set_game_language(void) {
 
 static volatile uint32_t g_spin_waits;
 
-void wb_frame_wait(void) {
+/* The game's application object comes in (r4 in the loop): its minimum
+ * frame time, a float at +16, is 1 / max_framerate (initialize_stuff,
+ * 0x256454: the game's 30). [display] fps_limit = 60 lowers it to 1/60 --
+ * here, as the loop reads it again on every turn; vsync (swap interval 1)
+ * keeps the frames at the screen's 60 Hz at most. */
+#define WB_APP_MIN_FRAME 16
+
+void wb_frame_wait(void *app) {
   g_spin_waits++;
+  if (g_wb_cfg.fps_limit == 60 && app) {
+    volatile float *min = (volatile float *)((char *)app + WB_APP_MIN_FRAME);
+    const float target = 1.0f / 60.0f;
+    if (*min > target + 1e-5f) {
+      static int told;
+      if (!told++)
+        debugPrintf("[wb] frame limiter: the game's %.1f ms (%d fps) -> %.1f ms (60 fps)\n", (double)(*min * 1000.0f),
+                    (int)(1.0f / *min + 0.5f), (double)(target * 1000.0f));
+      *min = target;
+      return; /* the loop looks again at once */
+    }
+  }
   svcSleepThread(500000);
 }
 
@@ -158,20 +177,23 @@ static void patch_frame_limiter(void) {
                 (unsigned)*stub);
     return;
   }
-  uint32_t code[6] = {
+  /* 7 words: the map's fast-forward stub starts 32 bytes in (wb_keys.c). */
+  uint32_t code[7] = {
       0xE92D4001u,                                       /* push {r0, lr} */
+      0xE1A00004u,                                       /* mov  r0, r4 (the application) */
       0xE59FC008u,                                       /* ldr  r12, [pc, #8] */
       0xE12FFF3Cu,                                       /* blx  r12 (wb_frame_wait) */
       0xE8BD4001u,                                       /* pop  {r0, lr} */
-      arm_branch(WB_STUB_AT + 16, WB_DXTIMER, 0),        /* b    DXUtil_Timer */
+      arm_branch(WB_STUB_AT + 20, WB_DXTIMER, 0),        /* b    DXUtil_Timer */
       (uint32_t)(uintptr_t)wb_frame_wait,
   };
+  _Static_assert(sizeof code <= 0x20, "the frame limiter's stub runs into the map's");
   uint32_t bl = arm_branch(WB_SPIN_CALL, WB_STUB_AT, 1);
   if (so_patch_code(stub, code, sizeof code) || so_patch_code(call, &bl, sizeof bl)) {
     debugPrintf("[wb] frame limiter: patch failed; left spinning\n");
     return;
   }
-  debugPrintf("[wb] frame limiter: sleeps instead of spinning\n");
+  debugPrintf("[wb] frame limiter: sleeps instead of spinning; limit %d fps\n", g_wb_cfg.fps_limit == 60 ? 60 : 30);
 }
 
 /* The shadow map's build (rglShadowmap::build_shadows_HLSL: a fresh area of

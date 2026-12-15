@@ -13,7 +13,7 @@
 void dcr_config_locale(const char *lang, const char *country, int density);
 
 WbConfig g_wb_cfg = {.touch = 1, .obb_keep = 1, .lang = "en", .invert_y = 0, .cpu_mhz = 0,
-                     .intro_video = 1, .map_fast = 4, .saltynx = 1};
+                     .intro_video = 1, .map_fast = 4, .saltynx = 1, .fps_limit = 30};
 
 static int g_boost = 1;
 static int g_lang = 0; /* index into k_langs */
@@ -56,6 +56,10 @@ static const CfgOpt k_opts[] = {
     CFG_ROW_RESOLUTION("auto",
                        "Rendering resolution: auto (1080 if docked when the game starts, 720 in\n"
                        "# handheld), 1080 or 720."),
+    {"display", "fps_limit", "30",
+     "The frame rate's limit: 30 (the game's own) or 60. 60 is smoother where the\n"
+     "# console keeps up; big battles and the world map may not, and then dip.",
+     CFG_INT, "30,60", &g_wb_cfg.fps_limit, 0, 0, 0, 0},
     {"display", "saltynx", "true",
      "Report the frame rate to SaltyNX, for Status Monitor's FPS counter (nothing\n"
      "# happens without SaltyNX).",

@@ -27,6 +27,7 @@ typedef struct {
   int button_layout;  /* [controls] button_layout: 0 port (B jump, A drop), 1 the game's */
   int saltynx;        /* [display] saltynx: frame rate to SaltyNX (wb_saltynx.c) */
   int map_fast;       /* [controls] map_fast_forward: the map's time x this with ZL+ZR (0 off) */
+  int fps_limit;      /* [display] fps_limit: 30 (the game's own) or 60 (wb_main.c's frame limiter) */
 } WbConfig;
 extern WbConfig g_wb_cfg;
 
