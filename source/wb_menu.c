@@ -41,7 +41,7 @@ void wb_image_free(void *px);
 extern const unsigned char wb_art_bg[], wb_art_bg_end[], wb_art_logo[], wb_art_logo_end[];
 
 #ifndef WB_PORT_VERSION
-#define WB_PORT_VERSION "1.0.0"
+#define WB_PORT_VERSION "1.0.2"
 #endif
 
 /* ------------------------------------------------------------- the rows */
