@@ -44,3 +44,7 @@ $(BUILD)/wb_video_ff.o: CFLAGS += -fno-short-enums
 
 # The settings screen's pictures, built in (wb_menu_art.S .incbin's them).
 $(BUILD)/wb_menu_art.o: $(wildcard assets/menu/*)
+
+# The settings screen shows PORT_NPDM_VERSION (WB_PORT_VERSION above): built
+# again when this file changes, or a new version keeps showing the old one.
+$(BUILD)/wb_menu.o: Makefile
