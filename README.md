@@ -31,7 +31,11 @@ FPS counter (through SaltyNX).
 <table>
   <tr>
     <td width="50%"><img src="docs/screenshots/01_settings_screen.jpg" alt="Settings screen"><br><sub>The port's settings screen, before the game starts</sub></td>
-    <td width="50%"><img src="docs/screenshots/05_controls_tab.jpg" alt="Controls tab"><br><sub><i>Options &gt; Controls</i>: the Switch Lite, in the game's language</sub></td>
+    <td width="50%"><img src="docs/screenshots/02_start_up.jpg" alt="Loading"><br><sub>Loading: the game is starting. A black screen with a spinner in the bottom right is normal</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/03_main_menu.jpg" alt="Main menu"><br><sub>The main menu</sub></td>
+    <td><img src="docs/screenshots/05_controls_tab.jpg" alt="Controls tab"><br><sub><i>Options &gt; Controls</i>: the Switch Lite, in the game's language</sub></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/04_custom_battle.jpg" alt="Custom battle"><br><sub>Custom battle setup</sub></td>
