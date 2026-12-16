@@ -141,4 +141,7 @@ const char *wb_obb_mount_path(int patch);
  * written. 0 on success; -1 with the reason in the log. */
 int wb_fat_extract(const char *img, const char *dst, const char *what, int p0, int p1, uint64_t *bytes);
 
+/* wb_gamepad.c: the Options > Controls picture (a Switch Lite) */
+void wb_gamepad_prepare(void);
+
 #endif /* WB_H */

@@ -236,6 +236,7 @@ int port_load(const char *apk) {
     return 1;
   }
   dcr_setup_from_apk(apk);
+  wb_gamepad_prepare(); /* the Controls tab's picture, before the game opens it */
 
   unsigned long crc = 0, size = 0;
   if (rt_setup_stamp_get(WB_LIB, &crc, &size) && (crc != WB_LIB_CRC32 || size != WB_LIB_SIZE))
