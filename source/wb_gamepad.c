@@ -17,9 +17,8 @@
 #include <sys/stat.h>
 
 #include <stdlib.h>
-#include <miniz/miniz.h> /* the runtime's zlib */
 
-#include "dcr_setup.h" /* rt_root_path */
+#include "dcr_setup.h" /* rt_root_path; miniz, the runtime's zlib */
 #include "util.h"
 #include "wb.h"
 
