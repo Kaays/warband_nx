@@ -18,7 +18,7 @@ GLES through Mesa, sound, controllers, files. The only port-specific code is in 
 
 **No game code or game data is included.** You need your own copy of the game (the APK and its two OBB files).
 
-- **Version:** 1.0.2. The full campaign is playable at the console's stock clocks.
+- **Version:** 1.0.3. The full campaign is playable at the console's stock clocks.
 - **Languages:** English, English (UK), German, French, Spanish, Polish, Czech, Hungarian, Turkish.
 - **Tested on:** Switch Lite (handheld), firmware 23.0.1, Atmosphère 1.12.2. Docked play at 1080p is supported,
   but less tested.
@@ -146,6 +146,7 @@ no longer on its default.
 | Button | What it does |
 |---|---|
 | A / B | Confirm / back in the game's menus |
+| L / R | Change tabs (character, party, options...); change the page on the banner choice |
 | **ZL + ZR held** (world map) | **Time runs faster**, like Ctrl + Space on PC. ×4 by default; set it on the settings screen. |
 | **X** on an item (inventory, trade) | Moves the item straight to the other side (to the first empty slot) |
 | **L or R held** while the game starts | Opens the settings screen even when it is turned off |
@@ -155,8 +156,13 @@ no longer on its default.
 **Text entry:** when the game asks for text (for example your character's name), the Switch keyboard opens.
 The game's font only has Latin letters, so other letters are changed to their plain form (ş → s, ğ → g).
 
-**Some screens need the touch screen.** The port has no on-screen cursor, and a few buttons are out of the
-gamepad's reach (for example *Next page* on the banner choice at the start). Tap them in handheld mode.
+**The game speaks Switch.** The button pictures in the game's screens show the Switch's names (L, R, ZL, ZR,
++, −), and *Options > Controls* shows a Switch Lite with what each button does, in the game's language and for
+the battle layout you chose. The port draws these itself and gives them to the game in place of the Shield's;
+your game files are not changed.
+
+**A few screens may still need the touch screen.** The port has no on-screen cursor, so a button out of the
+gamepad's reach can be tapped in handheld mode. If you find one, please report it.
 
 ### Good to know
 
