@@ -3,9 +3,10 @@
  * The game shows Textures/gamepad_layout.dds there: the NVIDIA Shield
  * controller, with what each button does. The port has its own drawing
  * (tools/make_gamepad_layout.py: a Switch Lite, the same labels on the
- * Switch's buttons), built into the program in two versions -- the port's
- * battle layout (A drop, B jump, X use, Y kick) and the game's. At start the
- * one for [controls] button_layout is written to
+ * Switch's buttons), built into the program in every language of the port
+ * and two versions of each -- the port's battle layout (A drop, B jump, X use,
+ * Y kick) and the game's (wb_gamepad_art.S: zlib-compressed). At start the
+ * one for the game's language and [controls] button_layout is written to
  * <game folder>/launcher/gamepad_layout.dds (once; again when the layout or
  * the picture changes), and port_path_fixup() gives the game that file when
  * it opens its own. The extracted OBB is left as it is.
@@ -15,12 +16,29 @@
 #include <strings.h>
 #include <sys/stat.h>
 
+#include <stdlib.h>
+#include <zlib.h>
+
 #include "dcr_setup.h" /* rt_root_path */
 #include "util.h"
 #include "wb.h"
 
-/* wb_menu_art.S: assets/gamepad, built in */
-extern const unsigned char wb_art_gp_port[], wb_art_gp_port_end[], wb_art_gp_game[], wb_art_gp_game_end[];
+/* wb_gamepad_art.S (tools/make_gamepad_layout.py): "<lang>_<layout>" */
+typedef struct {
+  const char *name;
+  const unsigned char *data;
+  uint32_t size, unpacked;
+} GpArt;
+extern const GpArt wb_gp_art[];
+
+static const GpArt *find(const char *lang, const char *layout) {
+  char want[32];
+  snprintf(want, sizeof want, "%s_%s", lang, layout);
+  for (const GpArt *a = wb_gp_art; a->name; a++)
+    if (!strcmp(a->name, want))
+      return a;
+  return NULL;
+}
 
 #define GP_FILE "launcher/gamepad_layout.dds"
 #define GP_NAME "/gamepad_layout.dds"
@@ -46,9 +64,22 @@ static int same(const char *path, const unsigned char *b, size_t n) {
 }
 
 void wb_gamepad_prepare(void) {
-  int game = g_wb_cfg.button_layout == 1;
-  const unsigned char *b = game ? wb_art_gp_game : wb_art_gp_port;
-  size_t n = (size_t)((game ? wb_art_gp_game_end : wb_art_gp_port_end) - b);
+  const char *layout = g_wb_cfg.button_layout == 1 ? "game" : "port";
+  const char *lang = g_wb_cfg.lang && *g_wb_cfg.lang ? g_wb_cfg.lang : "en";
+  if (!strcmp(lang, "engb"))
+    lang = "en";
+  const GpArt *a = find(lang, layout);
+  if (!a)
+    a = find("en", layout);
+  if (!a)
+    return;
+  unsigned char *b = malloc(a->unpacked);
+  uLongf n = a->unpacked;
+  if (!b || uncompress(b, &n, a->data, a->size) != Z_OK || n != a->unpacked) {
+    debugPrintf("[gamepad] %s: not unpacked; the Controls tab keeps the Shield's picture\n", a->name);
+    free(b);
+    return;
+  }
   char path[512];
   rt_root_path(path, sizeof path, GP_FILE);
   if (!same(path, b, n)) {
@@ -62,11 +93,13 @@ void wb_gamepad_prepare(void) {
     if (put != n) {
       debugPrintf("[gamepad] %s: not written; the Controls tab keeps the Shield's picture\n", path);
       remove(path);
+      free(b);
       return;
     }
   }
+  free(b);
   snprintf(g_gp_path, sizeof g_gp_path, "%s", path);
-  debugPrintf("[gamepad] the Controls tab shows the Switch Lite (%s layout)\n", game ? "the game's" : "the port's");
+  debugPrintf("[gamepad] the Controls tab shows the Switch Lite (%s)\n", a->name);
 }
 
 /* The runtime's path rules' last word (dcr_path.c): the game's
