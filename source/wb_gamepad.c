@@ -136,8 +136,11 @@ static int patch_buttons(const char *orig) {
   mz_ulong pn = a->unpacked;
   if (!dds || !p || mz_uncompress(p, &pn, a->data, a->size) != MZ_OK || pn < 8 || memcmp(p, "WBGP", 4))
     goto out;
-  if (rt_file_size(orig) != GB_SIZE || !(f = fopen(orig, "rb")) || fread(dds, 1, GB_SIZE, f) != GB_SIZE)
+  long have = rt_file_size(orig);
+  if (have != GB_SIZE || !(f = fopen(orig, "rb")) || fread(dds, 1, GB_SIZE, f) != GB_SIZE) {
+    debugPrintf("[gamepad] %s: %ld bytes, not the %d of the atlas this knows; left as it is\n", orig, have, GB_SIZE);
     goto out;
+  }
   fclose(f);
   f = NULL;
   /* the atlas this was made for: "DDS ", 512 x 512, DXT5 */
@@ -177,7 +180,8 @@ out:
     fclose(f);
   free(dds);
   free(p);
-  debugPrintf("[gamepad] the button pictures: %s\n", ok ? "the Switch's names (L, R, ZL, ZR, +, -)" : "the game's own");
+  debugPrintf("[gamepad] the button pictures (%s): %s\n", orig,
+              ok ? "the Switch's names (L, R, ZL, ZR, +, -)" : "the game's own");
   return ok ? 1 : -1;
 }
 
@@ -199,7 +203,10 @@ const char *port_path_fixup(const char *real, char *out, size_t cap) {
     snprintf(out, cap, "%s", g_gp_path);
     return out;
   }
-  if (ends_with(real, GB_NAME)) {
+  /* The game looks for its textures in more than one folder (the patch's,
+   * the module's, the main one): where there is no file, it is not ours to
+   * decide yet. */
+  if (ends_with(real, GB_NAME) && (g_gb_state == 1 || rt_file_size(real) > 0)) {
     mutexLock(&g_gb_lock);
     if (!g_gb_state) {
       char orig[512];
