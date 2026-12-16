@@ -16,8 +16,16 @@
  * first opens the atlas, the player's own is read, six of its cells are
  * replaced by ours (L, R, ZL, ZR, +, -; DXT5 blocks from
  * tools/make_gamepad_layout.py) and the game is given that copy,
- * <game folder>/launcher/gamepad_buttons.dds. The extracted OBB is left as it
- * is in both cases.
+ * <game folder>/launcher/gamepad_buttons.dds.
+ *
+ * The banner selection (a presentation of the module: prsnt_banner_selection)
+ * has only a "Next page" button, out of the gamepad's reach. Its compiled
+ * script gets L / R for the pages (key_clicked 102 / 103: the game's keys are
+ * Android's) and the L / R pictures in its top corners (two meshes added to
+ * meshes.txt for the atlas's g_buttons_lb / rb): the game is given patched
+ * copies of presentations.txt and meshes.txt (launcher/), both or neither.
+ *
+ * The extracted OBB is left as it is in every case.
  */
 #include <stdio.h>
 #include <string.h>
@@ -185,6 +193,182 @@ out:
   return ok ? 1 : -1;
 }
 
+/* ------------------------------------------------- the banner selection */
+static char g_pr_path[512], g_me_path[512];
+static int g_pr_state; /* 0 not tried, 1 ours, -1 the game's own */
+
+static char *slurp(const char *path, long *n) {
+  long sz = rt_file_size(path);
+  if (sz <= 0 || sz > 8 << 20)
+    return NULL;
+  FILE *f = fopen(path, "rb");
+  char *b = f ? malloc(sz + 1) : NULL;
+  if (b && fread(b, 1, sz, f) != (size_t)sz) {
+    free(b);
+    b = NULL;
+  }
+  if (f)
+    fclose(f);
+  if (b)
+    b[sz] = 0, *n = sz;
+  return b;
+}
+
+/* A growing text. */
+typedef struct {
+  char *p;
+  size_t n, cap;
+} Txt;
+static void put(Txt *t, const char *s, size_t n) {
+  if (!t->p && t->cap == (size_t)-1)
+    return;
+  if (t->n + n + 1 > t->cap) {
+    size_t c = (t->n + n + 1) * 2;
+    char *q = realloc(t->p, c);
+    if (!q) {
+      free(t->p);
+      t->p = NULL, t->cap = (size_t)-1;
+      return;
+    }
+    t->p = q, t->cap = c;
+  }
+  memcpy(t->p + t->n, s, n);
+  t->n += n;
+  t->p[t->n] = 0;
+}
+static void puts_(Txt *t, const char *s) { put(t, s, strlen(s)); }
+
+/* A trigger's line ("<interval>  <count> <ops...> "), with more operations. */
+static int more_ops(Txt *out, const char *line, size_t len, int added, const char *ops) {
+  char head[32];
+  int count, used = 0;
+  if (sscanf(line, "%31s %d%n", head, &count, &used) != 2 || (size_t)used > len)
+    return -1;
+  char num[48];
+  snprintf(num, sizeof num, "%s  %d", head, count + added);
+  puts_(out, num);
+  size_t end = len;
+  while (end > (size_t)used && (line[end - 1] == ' ' || line[end - 1] == '\r'))
+    end--;
+  put(out, line + used, end - used);
+  puts_(out, ops);
+  puts_(out, " ");
+  return 0;
+}
+
+#define TAG(t, v) (((unsigned long long)(t) << 56) | (unsigned long long)(v))
+#define REG0 TAG(1, 0)
+
+static int write_text(const char *path, const char *b, size_t n) {
+  FILE *f = fopen(path, "wb");
+  size_t put_ = f ? fwrite(b, 1, n, f) : 0;
+  if (f)
+    fclose(f);
+  if (put_ != n) {
+    remove(path);
+    return -1;
+  }
+  return 0;
+}
+
+/* dir: the module's folder (with its meshes.txt and presentations.txt). */
+static int patch_banner_selection(const char *dir) {
+  char mpath[512], ppath[512];
+  snprintf(mpath, sizeof mpath, "%s/meshes.txt", dir);
+  snprintf(ppath, sizeof ppath, "%s/presentations.txt", dir);
+  long mn = 0, pn = 0;
+  char *m = slurp(mpath, &mn), *p = slurp(ppath, &pn);
+  Txt mo = {0}, po = {0};
+  int ok = 0;
+  const char *why = "files not read";
+  if (!m || !p)
+    goto out;
+  /* meshes.txt: "<count>\n" then a line each; two more at the end */
+  int nmesh = atoi(m);
+  char *mrest = strchr(m, '\n');
+  why = "meshes.txt not as expected";
+  if (nmesh <= 0 || nmesh > 100000 || !mrest || strstr(m, "\nmesh_g_buttons_lb "))
+    goto out;
+  char num[32];
+  snprintf(num, sizeof num, "%d", nmesh + 2);
+  puts_(&mo, num);
+  puts_(&mo, mrest);
+  if (mo.n && mo.p[mo.n - 1] != '\n')
+    puts_(&mo, "\n");
+  puts_(&mo, "mesh_g_buttons_lb 0 g_buttons_lb 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 1.000000 1.000000 "
+             "1.000000\n"
+             "mesh_g_buttons_rb 0 g_buttons_rb 0.000000 0.000000 0.000000 0.000000 0.000000 0.000000 1.000000 1.000000 "
+             "1.000000\n");
+  /* presentations.txt: prsnt_banner_selection and its three triggers */
+  why = "prsnt_banner_selection not as expected";
+  char *h = strstr(p, "\nprsnt_banner_selection 0 53 3");
+  if (!h)
+    goto out;
+  char *l1 = strchr(h + 1, '\n');
+  char *l2 = l1 ? strchr(l1 + 1, '\n') : NULL;
+  char *l3 = l2 ? strchr(l2 + 1, '\n') : NULL;
+  char *l4 = l3 ? strchr(l3 + 1, '\n') : NULL;
+  if (!l4)
+    goto out;
+  l1++, l2++, l3++, l4++;
+  /* the event trigger's next page: val_add $page 1, val_mod $page 8, start_presentation <this> */
+  unsigned long long page = 0, page2 = 0, prsnt = 0;
+  const char *q = l2;
+  int found = 0;
+  while ((q = strstr(q, " 2105 2 ")) && q < l3 && !found) {
+    if (sscanf(q, " 2105 2 %llu 1 2109 2 %llu 8 900 1 %llu ", &page, &page2, &prsnt) == 3 && page == page2 &&
+        (prsnt >> 56) == 21)
+      found = 1;
+    q++;
+  }
+  if (!found)
+    goto out;
+  /* ti_on_presentation_run: R next page, L the one before */
+  char run[512];
+  snprintf(run, sizeof run,
+           " 4 0 71 1 103 2105 2 %llu 1 2109 2 %llu 8 900 1 %llu 3 0"
+           " 4 0 71 1 102 2105 2 %llu 7 2109 2 %llu 8 900 1 %llu 3 0",
+           page, page, prsnt, page, page, prsnt);
+  /* ti_on_presentation_load: the pictures, top corners (a mesh's corner at
+   * its position is its top right; 1000 = the screen's width) */
+  char load[512];
+  unsigned long long lb = TAG(20, nmesh), rb = TAG(20, nmesh + 1);
+  snprintf(load, sizeof load,
+           " 911 2 %llu %llu 729 2 1 80 730 2 1 738 926 2 %llu 1 729 2 1 160 730 2 1 160 925 2 %llu 1"
+           " 911 2 %llu %llu 729 2 1 980 730 2 1 738 926 2 %llu 1 729 2 1 160 730 2 1 160 925 2 %llu 1",
+           REG0, lb, REG0, REG0, REG0, rb, REG0, REG0);
+  put(&po, p, l1 - p);
+  if (more_ops(&po, l1, l2 - 1 - l1, 14, load))
+    goto out;
+  puts_(&po, "\n");
+  put(&po, l2, l3 - l2);
+  if (more_ops(&po, l3, l4 - 1 - l3, 12, run))
+    goto out;
+  puts_(&po, "\n");
+  puts_(&po, l4);
+  why = "out of memory";
+  if (!mo.p || !po.p)
+    goto out;
+  char dirl[512];
+  rt_root_path(dirl, sizeof dirl, "launcher");
+  mkdir(dirl, 0777);
+  rt_root_path(g_me_path, sizeof g_me_path, "launcher/meshes.txt");
+  rt_root_path(g_pr_path, sizeof g_pr_path, "launcher/presentations.txt");
+  why = "not written";
+  if ((!same(g_me_path, (unsigned char *)mo.p, mo.n) && write_text(g_me_path, mo.p, mo.n)) ||
+      (!same(g_pr_path, (unsigned char *)po.p, po.n) && write_text(g_pr_path, po.p, po.n)))
+    goto out;
+  ok = 1;
+out:
+  debugPrintf("[gamepad] the banner selection (%s): %s\n", dir,
+              ok ? "L / R change the page, their pictures in the corners" : why);
+  free(m);
+  free(p);
+  free(mo.p);
+  free(po.p);
+  return ok ? 1 : -1;
+}
+
 static int ends_with(const char *s, const char *tail) {
   size_t n = strlen(s), k = strlen(tail);
   return n >= k && !strcasecmp(s + n - k, tail);
@@ -206,6 +390,26 @@ const char *port_path_fixup(const char *real, char *out, size_t cap) {
   /* The game looks for its textures in more than one folder (the patch's,
    * the module's, the main one): where there is no file, it is not ours to
    * decide yet. */
+  int me = ends_with(real, "/meshes.txt"), pr = !me && ends_with(real, "/presentations.txt");
+  if ((me || pr) && (g_pr_state == 1 || rt_file_size(real) > 0)) {
+    static Mutex lock;
+    mutexLock(&lock);
+    if (!g_pr_state) {
+      char dir[512];
+      snprintf(dir, sizeof dir, "%s", real); /* real may be out */
+      char *slash = strrchr(dir, '/');
+      if (slash)
+        *slash = 0;
+      g_pr_state = slash ? patch_banner_selection(dir) : -1;
+    }
+    int st = g_pr_state;
+    mutexUnlock(&lock);
+    if (st == 1) {
+      snprintf(out, cap, "%s", me ? g_me_path : g_pr_path);
+      return out;
+    }
+    return real;
+  }
   if (ends_with(real, GB_NAME) && (g_gb_state == 1 || rt_file_size(real) > 0)) {
     mutexLock(&g_gb_lock);
     if (!g_gb_state) {
