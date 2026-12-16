@@ -19,12 +19,24 @@ mostly transparent: about 70 KB each instead of 1 MB).
 
     tools/make_gamepad_layout.py [--preview]
         -> assets/gamepad/gamepad_<lang>_<layout>.dds.z
+        -> assets/gamepad/gamepad_buttons.patch.z
         -> source/wb_gamepad_art.S (the table that builds them in)
+
+The buttons patch: the game's button pictures (Textures/gamepad_buttons.dds, an
+atlas shown in screens' corners: LB / RB to change tabs...) say the Shield's
+names. The atlas stays the player's own; only six of its cells are drawn here
+again, with the Switch's names -- LB -> L, RB -> R, LT -> ZL, RT -> ZR, START ->
++, Back -> - -- as DXT5 blocks that wb_gamepad.c puts over those cells of the
+player's copy. DXT blocks are 4 x 4 pixels and independent, so nothing else of
+the picture changes. The letters are DejaVu Sans Bold (fonts/, Bitstream Vera
+licence).
 
 Needs Pillow (DXT5 writing: 11.2 or later). MIT.
 """
 import io
 import os
+import random
+import struct
 import sys
 import zlib
 
@@ -32,6 +44,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 TOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FONT = os.path.join(TOP, "fonts", "EBGaramond12-Regular-subset.otf")
+BOLD = os.path.join(TOP, "fonts", "DejaVuSans-Bold-subset.ttf")
 OUT_DIR = os.path.join(TOP, "assets", "gamepad")
 ART_S = os.path.join(TOP, "source", "wb_gamepad_art.S")
 
@@ -251,6 +264,125 @@ def make(lang, layout):
     return img.resize((OUT, OUT), Image.LANCZOS)
 
 
+# ------------------------------------------------------------- the buttons
+# The atlas's cells (512 x 512, DXT5): the rectangle replaced (on the 4 x 4
+# grid, with the cell's own margin), the shape drawn in it, the letters.
+CELLS = [
+    # x0, y0, x1, y1      shape box (inside)           kind     text
+    ((212, 236, 300, 292), (213, 237, 298, 291), "rect", "L"),    # LB
+    ((312, 236, 400, 292), (313, 237, 398, 291), "rect", "R"),    # RB
+    ((224, 300, 300, 420), (227, 302, 298, 419), "rect", "ZL"),   # LT
+    ((312, 300, 388, 420), (313, 302, 384, 419), "rect", "ZR"),   # RT
+    ((212, 120, 300, 212), (213, 122, 299, 208), "round", "+"),   # START
+    ((408, 120, 496, 212), (409, 122, 495, 208), "round", "\u2212"),  # Back
+]
+B = 4  # drawn larger, then made smaller
+
+
+def stone(w, h, kind, seed):
+    """A dark stone face with a bevel, as the game's buttons (our own)."""
+    rnd = random.Random(seed)
+    img = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    mask = Image.new("L", (w, h), 0)
+    md = ImageDraw.Draw(mask)
+    if kind == "round":
+        md.ellipse([0, 0, w - 1, h - 1], fill=255)
+    else:
+        md.rounded_rectangle([0, 0, w - 1, h - 1], radius=B * 3, fill=255)
+    # grain: noise at a quarter size, made larger (soft blotches)
+    nw, nh = max(1, w // (B * 2)), max(1, h // (B * 2))
+    noise = Image.new("L", (nw, nh))
+    noise.putdata([rnd.randint(0, 255) for _ in range(nw * nh)])
+    noise = noise.resize((w, h), Image.BICUBIC)
+    base = Image.new("RGBA", (w, h))
+    px = base.load()
+    npx = noise.load()
+    for y in range(h):
+        for x in range(w):
+            v = 70 + (npx[x, y] - 128) * 0.12
+            px[x, y] = (int(v), int(v), int(v * 0.92), 255)
+    img.paste(base, (0, 0), mask)
+    # bevel: light up-left, dark down-right, then a dark rim -- on a layer of
+    # its own (ImageDraw replaces an RGBA pixel, it does not blend), kept
+    # inside the face by the mask
+    bevel = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    d = ImageDraw.Draw(bevel)
+    e = B * 3
+    for i in range(e):
+        a = int(90 * (1 - i / e))
+        box = [i, i, w - 1 - i, h - 1 - i]
+        if kind == "round":
+            d.arc(box, 135, 315, fill=(200, 198, 186, a), width=1)
+            d.arc(box, 315, 135, fill=(10, 10, 8, a + 40), width=1)
+        else:
+            d.line([(box[0], box[3]), (box[0], box[1]), (box[2], box[1])], fill=(200, 198, 186, a), width=1)
+            d.line([(box[0], box[3]), (box[2], box[3]), (box[2], box[1])], fill=(10, 10, 8, a + 40), width=1)
+    clear = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    img.alpha_composite(Image.composite(bevel, clear, mask))
+    d = ImageDraw.Draw(img)
+    if kind == "round":
+        d.ellipse([0, 0, w - 1, h - 1], outline=(18, 18, 16, 255), width=B)
+    else:
+        d.rounded_rectangle([0, 0, w - 1, h - 1], radius=B * 3, outline=(18, 18, 16, 255), width=B)
+    return img, mask
+
+
+def letters(img, t, kind):
+    w, h = img.size
+    if t in ("+", "\u2212"):  # drawn as bars: the font's are thin
+        bar, ln = B * 9, (w * 0.56)
+        cx, cy = w / 2, h / 2
+        bars = [(cx - ln / 2, cy - bar / 2, cx + ln / 2, cy + bar / 2)]
+        if t == "+":
+            bars.append((cx - bar / 2, cy - ln / 2, cx + bar / 2, cy + ln / 2))
+        layer = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        ld = ImageDraw.Draw(layer)
+        for x0, y0, x1, y1 in bars:
+            ld.rectangle([x0 + B * 2, y0 + B * 2, x1 + B * 2, y1 + B * 2], fill=(8, 8, 6, 200))  # shadow
+        for x0, y0, x1, y1 in bars:
+            ld.rectangle([x0 - B, y0 - B, x1 + B, y1 + B], fill=(24, 24, 20, 255))  # outline
+        for x0, y0, x1, y1 in bars:
+            ld.rectangle([x0, y0, x1, y1], fill=(228, 226, 212, 255))
+        img.alpha_composite(layer)
+        return
+    size = int(min(w, h) * 0.95)  # capitals about 0.7 of the face, as the game's
+    f = ImageFont.truetype(BOLD, size)
+    while f.getlength(t) > w * 0.80:
+        size -= B
+        f = ImageFont.truetype(BOLD, size)
+    c = (w / 2, h / 2 + B * 1)
+    shadow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    ImageDraw.Draw(shadow).text((c[0] + B * 2, c[1] + B * 2), t, font=f, fill=(8, 8, 6, 200), anchor="mm")
+    img.alpha_composite(shadow)
+    d = ImageDraw.Draw(img)
+    d.text(c, t, font=f, fill=(228, 226, 212, 255), anchor="mm", stroke_width=B, stroke_fill=(24, 24, 20, 255))
+
+
+def make_buttons():
+    """The patch: "WBGP", count, then per cell x, y, w, h (uint16) and its DXT5 blocks."""
+    out = bytearray(b"WBGP") + struct.pack("<I", len(CELLS))
+    sheet = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
+    for n, ((x0, y0, x1, y1), (sx0, sy0, sx1, sy1), kind, t) in enumerate(CELLS):
+        w, h = x1 - x0, y1 - y0
+        assert x0 % 4 == 0 and y0 % 4 == 0 and w % 4 == 0 and h % 4 == 0
+        cell = Image.new("RGBA", (w * B, h * B), (0, 0, 0, 0))
+        face, _ = stone((sx1 - sx0) * B, (sy1 - sy0) * B, kind, n)
+        letters(face, t, kind)
+        cell.alpha_composite(face, ((sx0 - x0) * B, (sy0 - y0) * B))
+        cell = cell.resize((w, h), Image.BOX)  # no ringing (a light halo) at the edges
+        sheet.alpha_composite(cell, (x0, y0))
+        buf = io.BytesIO()
+        cell.save(buf, format="DDS", pixel_format="DXT5")
+        blocks = buf.getvalue()[128:]
+        assert len(blocks) == (w // 4) * (h // 4) * 16, (len(blocks), w, h)
+        out += struct.pack("<HHHH", x0, y0, w, h) + blocks
+    if "--preview" in sys.argv:
+        bg = Image.new("RGBA", sheet.size, (214, 196, 160, 255))
+        bg.alpha_composite(sheet)
+        bg.convert("RGB").save("/tmp/gamepad_buttons_patch.png")
+    return bytes(out)
+
+
 def main():
     os.makedirs(OUT_DIR, exist_ok=True)
     for f in os.listdir(OUT_DIR):
@@ -270,6 +402,10 @@ def main():
                 bg = Image.new("RGBA", img.size, (214, 196, 160, 255))
                 bg.alpha_composite(img)
                 bg.convert("RGB").save(f"/tmp/gamepad_{name}.png")
+    patch = make_buttons()
+    with open(os.path.join(OUT_DIR, "gamepad_buttons.patch.z"), "wb") as f:
+        f.write(zlib.compress(patch, 9))
+    names.append(("buttons", len(patch)))
     with open(ART_S, "w") as f:
         f.write("/* wb_gamepad_art.S -- written by tools/make_gamepad_layout.py: the Options >\n"
                 " * Controls pictures (wb_gamepad.c), zlib-compressed DXT5 DDS files, and a\n"
@@ -282,9 +418,10 @@ def main():
         for n, _ in names:
             f.write(f"gp_n_{n}:\n  .asciz \"{n}\"\n")
         for n, _ in names:
-            f.write(f"  .balign 4\ngp_d_{n}:\n  .incbin \"assets/gamepad/gamepad_{n}.dds.z\"\ngp_e_{n}:\n")
+            src = "gamepad_buttons.patch.z" if n == "buttons" else f"gamepad_{n}.dds.z"
+            f.write(f"  .balign 4\ngp_d_{n}:\n  .incbin \"assets/gamepad/{src}\"\ngp_e_{n}:\n")
         f.write("  .section .note.GNU-stack, \"\", %progbits\n")
-    print(f"{len(names)} pictures, {ART_S}")
+    print(f"{len(names) - 1} pictures and the buttons patch, {ART_S}")
 
 
 if __name__ == "__main__":

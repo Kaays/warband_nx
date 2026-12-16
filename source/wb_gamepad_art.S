@@ -22,6 +22,7 @@ wb_gp_art:
   .4byte gp_n_hu_game, gp_d_hu_game, gp_e_hu_game - gp_d_hu_game, 1048704
   .4byte gp_n_tr_port, gp_d_tr_port, gp_e_tr_port - gp_d_tr_port, 1048704
   .4byte gp_n_tr_game, gp_d_tr_game, gp_e_tr_game - gp_d_tr_game, 1048704
+  .4byte gp_n_buttons, gp_d_buttons, gp_e_buttons - gp_d_buttons, 44344
   .4byte 0, 0, 0, 0
 gp_n_en_port:
   .asciz "en_port"
@@ -55,6 +56,8 @@ gp_n_tr_port:
   .asciz "tr_port"
 gp_n_tr_game:
   .asciz "tr_game"
+gp_n_buttons:
+  .asciz "buttons"
   .balign 4
 gp_d_en_port:
   .incbin "assets/gamepad/gamepad_en_port.dds.z"
@@ -119,4 +122,8 @@ gp_e_tr_port:
 gp_d_tr_game:
   .incbin "assets/gamepad/gamepad_tr_game.dds.z"
 gp_e_tr_game:
+  .balign 4
+gp_d_buttons:
+  .incbin "assets/gamepad/gamepad_buttons.patch.z"
+gp_e_buttons:
   .section .note.GNU-stack, "", %progbits

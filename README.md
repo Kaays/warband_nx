@@ -251,6 +251,7 @@ Game files are kept out by `.gitignore` (`*.apk`, `*.obb`, `*.so`). Never commit
 - NaGaa95's [hl2_nx](https://github.com/NaGaa95/hl2_nx), for the SaltyNX FPS protocol.
 - [EB Garamond](https://github.com/georgd/EB-Garamond) by Georg Duffner (SIL Open Font License, `fonts/OFL.txt`).
 - [stb_truetype and stb_image](https://github.com/nothings/stb) by Sean Barrett (public domain).
+- DejaVu Sans Bold (Bitstream Vera licence, `fonts/DejaVu-LICENSE.txt`) for the letters on the button pictures.
 - FFmpeg (LGPL) for the intro video.
 
 ## Legal

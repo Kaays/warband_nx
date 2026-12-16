@@ -9,7 +9,15 @@
  * one for the game's language and [controls] button_layout is written to
  * <game folder>/launcher/gamepad_layout.dds (once; again when the layout or
  * the picture changes), and port_path_fixup() gives the game that file when
- * it opens its own. The extracted OBB is left as it is.
+ * it opens its own.
+ *
+ * The button pictures in screens' corners (Textures/gamepad_buttons.dds, an
+ * atlas: LB / RB to change tabs...) get the Switch's names: when the game
+ * first opens the atlas, the player's own is read, six of its cells are
+ * replaced by ours (L, R, ZL, ZR, +, -; DXT5 blocks from
+ * tools/make_gamepad_layout.py) and the game is given that copy,
+ * <game folder>/launcher/gamepad_buttons.dds. The extracted OBB is left as it
+ * is in both cases.
  */
 #include <stdio.h>
 #include <string.h>
@@ -17,6 +25,8 @@
 #include <sys/stat.h>
 
 #include <stdlib.h>
+
+#include <switch.h>
 
 #include "dcr_setup.h" /* rt_root_path; miniz, the runtime's zlib */
 #include "util.h"
@@ -41,6 +51,9 @@ static const GpArt *find(const char *lang, const char *layout) {
 
 #define GP_FILE "launcher/gamepad_layout.dds"
 #define GP_NAME "/gamepad_layout.dds"
+#define GB_FILE "launcher/gamepad_buttons.dds"
+#define GB_NAME "/gamepad_buttons.dds"
+#define GB_SIZE (128 + 512 * 512) /* the atlas: 512 x 512 DXT5, no mipmaps */
 
 static char g_gp_path[512]; /* "": the game's own picture */
 
@@ -101,17 +114,104 @@ void wb_gamepad_prepare(void) {
   debugPrintf("[gamepad] the Controls tab shows the Switch Lite (%s)\n", a->name);
 }
 
+/* ---------------------------------------------------------- the buttons */
+static char g_gb_path[512];
+static int g_gb_state; /* 0 not tried, 1 ours, -1 the game's own */
+static Mutex g_gb_lock;
+
+static uint32_t rd32(const unsigned char *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
+static unsigned rd16(const unsigned char *p) { return p[0] | p[1] << 8; }
+
+/* The player's atlas (orig) with our cells over it, written for the game. */
+static int patch_buttons(const char *orig) {
+  const GpArt *a = NULL;
+  for (const GpArt *x = wb_gp_art; x->name; x++)
+    if (!strcmp(x->name, "buttons"))
+      a = x;
+  if (!a)
+    return -1;
+  unsigned char *dds = malloc(GB_SIZE), *p = malloc(a->unpacked);
+  int ok = 0;
+  FILE *f = NULL;
+  mz_ulong pn = a->unpacked;
+  if (!dds || !p || mz_uncompress(p, &pn, a->data, a->size) != MZ_OK || pn < 8 || memcmp(p, "WBGP", 4))
+    goto out;
+  if (rt_file_size(orig) != GB_SIZE || !(f = fopen(orig, "rb")) || fread(dds, 1, GB_SIZE, f) != GB_SIZE)
+    goto out;
+  fclose(f);
+  f = NULL;
+  /* the atlas this was made for: "DDS ", 512 x 512, DXT5 */
+  if (memcmp(dds, "DDS ", 4) || rd32(dds + 12) != 512 || rd32(dds + 16) != 512 || memcmp(dds + 84, "DXT5", 4)) {
+    debugPrintf("[gamepad] %s: not the 512 x 512 DXT5 atlas this knows; left as it is\n", orig);
+    goto out;
+  }
+  const unsigned char *q = p + 8, *end = p + pn;
+  for (uint32_t c = rd32(p + 4); c--;) {
+    if (q + 8 > end)
+      goto out;
+    unsigned x = rd16(q), y = rd16(q + 2), w = rd16(q + 4), h = rd16(q + 6), bw = w / 4;
+    q += 8;
+    if (x % 4 || y % 4 || w % 4 || h % 4 || x + w > 512 || y + h > 512 || q + bw * (h / 4) * 16 > end)
+      goto out;
+    for (unsigned r = 0; r < h / 4; r++, q += bw * 16)
+      memcpy(dds + 128 + ((y / 4 + r) * 128 + x / 4) * 16, q, bw * 16);
+  }
+  rt_root_path(g_gb_path, sizeof g_gb_path, GB_FILE);
+  char dir[512];
+  rt_root_path(dir, sizeof dir, "launcher");
+  mkdir(dir, 0777);
+  if (!same(g_gb_path, dds, GB_SIZE)) {
+    if (!(f = fopen(g_gb_path, "wb")) || fwrite(dds, 1, GB_SIZE, f) != GB_SIZE) {
+      if (f)
+        fclose(f);
+      f = NULL;
+      remove(g_gb_path);
+      goto out;
+    }
+    fclose(f);
+    f = NULL;
+  }
+  ok = 1;
+out:
+  if (f)
+    fclose(f);
+  free(dds);
+  free(p);
+  debugPrintf("[gamepad] the button pictures: %s\n", ok ? "the Switch's names (L, R, ZL, ZR, +, -)" : "the game's own");
+  return ok ? 1 : -1;
+}
+
+static int ends_with(const char *s, const char *tail) {
+  size_t n = strlen(s), k = strlen(tail);
+  return n >= k && !strcasecmp(s + n - k, tail);
+}
+
 /* The runtime's path rules' last word (dcr_path.c): the game's
- * .../Textures/gamepad_layout.dds -> ours. real may be out itself. */
+ * .../Textures/gamepad_layout.dds and gamepad_buttons.dds -> ours. real may
+ * be out itself. */
 const char *port_path_fixup(const char *real, char *out, size_t cap) {
-  if (!g_gp_path[0] || !real)
+  if (!real)
     return real;
-  size_t n = strlen(real), k = sizeof GP_NAME - 1;
-  if (n < k || strcasecmp(real + n - k, GP_NAME))
-    return real;
-  static int told;
-  if (!told++)
-    debugPrintf("[gamepad] %s -> %s\n", real, g_gp_path);
-  snprintf(out, cap, "%s", g_gp_path);
-  return out;
+  if (g_gp_path[0] && ends_with(real, GP_NAME)) {
+    static int told;
+    if (!told++)
+      debugPrintf("[gamepad] %s -> %s\n", real, g_gp_path);
+    snprintf(out, cap, "%s", g_gp_path);
+    return out;
+  }
+  if (ends_with(real, GB_NAME)) {
+    mutexLock(&g_gb_lock);
+    if (!g_gb_state) {
+      char orig[512];
+      snprintf(orig, sizeof orig, "%s", real); /* real may be out */
+      g_gb_state = patch_buttons(orig);
+    }
+    int st = g_gb_state;
+    mutexUnlock(&g_gb_lock);
+    if (st == 1) {
+      snprintf(out, cap, "%s", g_gb_path);
+      return out;
+    }
+  }
+  return real;
 }
