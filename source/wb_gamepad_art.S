@@ -6,23 +6,23 @@
   .balign 4
   .global wb_gp_art
 wb_gp_art:
-  .word gp_n_en_port, gp_d_en_port, gp_e_en_port - gp_d_en_port, 1048704
-  .word gp_n_en_game, gp_d_en_game, gp_e_en_game - gp_d_en_game, 1048704
-  .word gp_n_de_port, gp_d_de_port, gp_e_de_port - gp_d_de_port, 1048704
-  .word gp_n_de_game, gp_d_de_game, gp_e_de_game - gp_d_de_game, 1048704
-  .word gp_n_fr_port, gp_d_fr_port, gp_e_fr_port - gp_d_fr_port, 1048704
-  .word gp_n_fr_game, gp_d_fr_game, gp_e_fr_game - gp_d_fr_game, 1048704
-  .word gp_n_es_port, gp_d_es_port, gp_e_es_port - gp_d_es_port, 1048704
-  .word gp_n_es_game, gp_d_es_game, gp_e_es_game - gp_d_es_game, 1048704
-  .word gp_n_pl_port, gp_d_pl_port, gp_e_pl_port - gp_d_pl_port, 1048704
-  .word gp_n_pl_game, gp_d_pl_game, gp_e_pl_game - gp_d_pl_game, 1048704
-  .word gp_n_cz_port, gp_d_cz_port, gp_e_cz_port - gp_d_cz_port, 1048704
-  .word gp_n_cz_game, gp_d_cz_game, gp_e_cz_game - gp_d_cz_game, 1048704
-  .word gp_n_hu_port, gp_d_hu_port, gp_e_hu_port - gp_d_hu_port, 1048704
-  .word gp_n_hu_game, gp_d_hu_game, gp_e_hu_game - gp_d_hu_game, 1048704
-  .word gp_n_tr_port, gp_d_tr_port, gp_e_tr_port - gp_d_tr_port, 1048704
-  .word gp_n_tr_game, gp_d_tr_game, gp_e_tr_game - gp_d_tr_game, 1048704
-  .word 0, 0, 0, 0
+  .4byte gp_n_en_port, gp_d_en_port, gp_e_en_port - gp_d_en_port, 1048704
+  .4byte gp_n_en_game, gp_d_en_game, gp_e_en_game - gp_d_en_game, 1048704
+  .4byte gp_n_de_port, gp_d_de_port, gp_e_de_port - gp_d_de_port, 1048704
+  .4byte gp_n_de_game, gp_d_de_game, gp_e_de_game - gp_d_de_game, 1048704
+  .4byte gp_n_fr_port, gp_d_fr_port, gp_e_fr_port - gp_d_fr_port, 1048704
+  .4byte gp_n_fr_game, gp_d_fr_game, gp_e_fr_game - gp_d_fr_game, 1048704
+  .4byte gp_n_es_port, gp_d_es_port, gp_e_es_port - gp_d_es_port, 1048704
+  .4byte gp_n_es_game, gp_d_es_game, gp_e_es_game - gp_d_es_game, 1048704
+  .4byte gp_n_pl_port, gp_d_pl_port, gp_e_pl_port - gp_d_pl_port, 1048704
+  .4byte gp_n_pl_game, gp_d_pl_game, gp_e_pl_game - gp_d_pl_game, 1048704
+  .4byte gp_n_cz_port, gp_d_cz_port, gp_e_cz_port - gp_d_cz_port, 1048704
+  .4byte gp_n_cz_game, gp_d_cz_game, gp_e_cz_game - gp_d_cz_game, 1048704
+  .4byte gp_n_hu_port, gp_d_hu_port, gp_e_hu_port - gp_d_hu_port, 1048704
+  .4byte gp_n_hu_game, gp_d_hu_game, gp_e_hu_game - gp_d_hu_game, 1048704
+  .4byte gp_n_tr_port, gp_d_tr_port, gp_e_tr_port - gp_d_tr_port, 1048704
+  .4byte gp_n_tr_game, gp_d_tr_game, gp_e_tr_game - gp_d_tr_game, 1048704
+  .4byte 0, 0, 0, 0
 gp_n_en_port:
   .asciz "en_port"
 gp_n_en_game:

@@ -277,8 +277,8 @@ def main():
                 " * repository's top, where the build runs. MIT. */\n"
                 "  .section .rodata.wb_gamepad_art, \"a\"\n  .balign 4\n  .global wb_gp_art\nwb_gp_art:\n")
         for n, full in names:
-            f.write(f"  .word gp_n_{n}, gp_d_{n}, gp_e_{n} - gp_d_{n}, {full}\n")
-        f.write("  .word 0, 0, 0, 0\n")
+            f.write(f"  .4byte gp_n_{n}, gp_d_{n}, gp_e_{n} - gp_d_{n}, {full}\n")
+        f.write("  .4byte 0, 0, 0, 0\n")
         for n, _ in names:
             f.write(f"gp_n_{n}:\n  .asciz \"{n}\"\n")
         for n, _ in names:
