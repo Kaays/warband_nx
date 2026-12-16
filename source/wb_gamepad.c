@@ -17,7 +17,7 @@
 #include <sys/stat.h>
 
 #include <stdlib.h>
-#include <zlib.h>
+#include <miniz/miniz.h> /* the runtime's zlib */
 
 #include "dcr_setup.h" /* rt_root_path */
 #include "util.h"
@@ -74,8 +74,8 @@ void wb_gamepad_prepare(void) {
   if (!a)
     return;
   unsigned char *b = malloc(a->unpacked);
-  uLongf n = a->unpacked;
-  if (!b || uncompress(b, &n, a->data, a->size) != Z_OK || n != a->unpacked) {
+  mz_ulong n = a->unpacked;
+  if (!b || mz_uncompress(b, &n, a->data, a->size) != MZ_OK || n != a->unpacked) {
     debugPrintf("[gamepad] %s: not unpacked; the Controls tab keeps the Shield's picture\n", a->name);
     free(b);
     return;
