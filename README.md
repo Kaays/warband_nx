@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/settings_screen.jpg" alt="The settings screen before the game starts" width="760">
+  <img src="docs/screenshots/03_main_menu.jpg" alt="The game's main menu on a Switch Lite" width="760">
 </p>
 
 This repository is a wrapper. It loads the game's own Android library (`libMBExpMobile.so`) on the Switch through
@@ -22,6 +22,50 @@ GLES through Mesa, sound, controllers, files. The only port-specific code is in 
 - **Languages:** English, English (UK), German, French, Spanish, Polish, Czech, Hungarian, Turkish.
 - **Tested on:** Switch Lite (handheld), firmware 23.0.1, Atmosphère 1.12.2. Docked play at 1080p is supported,
   but less tested.
+
+## Screenshots
+
+Taken on a Switch Lite at stock clocks, with the 60 FPS limit. The number in the corner is Status Monitor's
+FPS counter (through SaltyNX).
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screenshots/01_settings_screen.jpg" alt="Settings screen"><br><sub>The port's settings screen, before the game starts</sub></td>
+    <td width="50%"><img src="docs/screenshots/05_controls_tab.jpg" alt="Controls tab"><br><sub><i>Options &gt; Controls</i>: the Switch Lite, in the game's language</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/04_custom_battle.jpg" alt="Custom battle"><br><sub>Custom battle setup, R / L for the tabs</sub></td>
+    <td><img src="docs/screenshots/06_banner_selection.jpg" alt="Banner selection"><br><sub>Banner choice: L / R change the page</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/07_world_map.jpg" alt="World map"><br><sub>The world map (ZL + ZR: time runs faster)</sub></td>
+    <td><img src="docs/screenshots/08_world_map_overview.jpg" alt="World map, zoomed out"><br><sub>Calradia, zoomed out</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/09_town_menu.jpg" alt="Town menu"><br><sub>A town's menu</sub></td>
+    <td><img src="docs/screenshots/10_town_streets.jpg" alt="Town streets"><br><sub>Walking the streets</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/11_town_house.jpg" alt="A house in town"><br><sub>A courtyard in town</sub></td>
+    <td><img src="docs/screenshots/12_tavern.jpg" alt="Tavern"><br><sub>The tavern</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/13_castle_gate.jpg" alt="Castle gate"><br><sub>At a castle's gate</sub></td>
+    <td><img src="docs/screenshots/14_village.jpg" alt="Village"><br><sub>Riding to a village</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/15_arena.jpg" alt="Arena"><br><sub>The arena</sub></td>
+    <td><img src="docs/screenshots/16_arena_fight.jpg" alt="Arena fight"><br><sub>An arena fight</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/17_field_battle.jpg" alt="Field battle"><br><sub>A field battle</sub></td>
+    <td><img src="docs/screenshots/18_siege_tower.jpg" alt="Siege tower"><br><sub>A siege: behind the siege tower</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/screenshots/19_siege_assault.jpg" alt="Siege assault"><br><sub>A siege: the assault, from the tower</sub></td>
+    <td><img src="docs/screenshots/20_siege_walls.jpg" alt="Siege on the walls"><br><sub>A siege: the fight on the walls (the heaviest scene)</sub></td>
+  </tr>
+</table>
 
 ---
 
