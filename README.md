@@ -150,7 +150,7 @@ no longer on its default.
 | **ZL + ZR held** (world map) | **Time runs faster**, like Ctrl + Space on PC. ×4 by default; set it on the settings screen. |
 | **X** on an item (inventory, trade) | Moves the item straight to the other side (to the first empty slot) |
 | **L or R held** while the game starts | Opens the settings screen even when it is turned off |
-| Touch screen (handheld) | Taps buttons the gamepad cannot reach (see below) |
+| Touch screen (handheld) | Works too, if you prefer tapping |
 | HOME | Suspends the game. Coming back resumes it. |
 
 **Text entry:** when the game asks for text (for example your character's name), the Switch keyboard opens.
@@ -160,9 +160,6 @@ The game's font only has Latin letters, so other letters are changed to their pl
 +, −), and *Options > Controls* shows a Switch Lite with what each button does, in the game's language and for
 the battle layout you chose. The port draws these itself and gives them to the game in place of the Shield's;
 your game files are not changed.
-
-**A few screens may still need the touch screen.** The port has no on-screen cursor, so a button out of the
-gamepad's reach can be tapped in handheld mode. If you find one, please report it.
 
 ### Good to know
 
