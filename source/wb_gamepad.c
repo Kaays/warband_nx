@@ -238,8 +238,13 @@ static void put(Txt *t, const char *s, size_t n) {
 }
 static void puts_(Txt *t, const char *s) { put(t, s, strlen(s)); }
 
-/* A trigger's line ("<interval>  <count> <ops...> "), with more operations. */
+/* A trigger's line ("<interval>  <count> <ops...> "), with more operations:
+ * at the end, or (first) right after its first operation. */
+static int more_ops_at(Txt *out, const char *line, size_t len, int added, const char *ops, int first);
 static int more_ops(Txt *out, const char *line, size_t len, int added, const char *ops) {
+  return more_ops_at(out, line, len, added, ops, 0);
+}
+static int more_ops_at(Txt *out, const char *line, size_t len, int added, const char *ops, int first) {
   char head[32];
   int count, used = 0;
   if (sscanf(line, "%31s %d%n", head, &count, &used) != 2 || (size_t)used > len)
@@ -250,6 +255,30 @@ static int more_ops(Txt *out, const char *line, size_t len, int added, const cha
   size_t end = len;
   while (end > (size_t)used && (line[end - 1] == ' ' || line[end - 1] == '\r'))
     end--;
+  if (first) {
+    /* " <opcode> <n> <n args>": past the first operation */
+    const char *q = line + used;
+    unsigned long long op;
+    int nargs, k = 0;
+    if (sscanf(q, " %llu %d%n", &op, &nargs, &k) != 2 || nargs < 0 || nargs > 16)
+      return -1;
+    q += k;
+    for (int a = 0; a < nargs; a++) {
+      unsigned long long v;
+      int n = 0;
+      if (sscanf(q, " %llu%n", &v, &n) != 1)
+        return -1;
+      q += n;
+    }
+    if (q > line + end)
+      return -1;
+    put(out, line + used, q - (line + used));
+    puts_(out, " ");
+    puts_(out, ops);
+    put(out, q + 1, end > (size_t)(q + 1 - line) ? end - (q + 1 - line) : 0);
+    puts_(out, " ");
+    return 0;
+  }
   put(out, line + used, end - used);
   puts_(out, ops);
   puts_(out, " ");
@@ -329,16 +358,19 @@ static int patch_banner_selection(const char *dir) {
            " 4 0 71 1 103 2105 2 %llu 1 2109 2 %llu 8 900 1 %llu 3 0"
            " 4 0 71 1 102 2105 2 %llu 7 2109 2 %llu 8 900 1 %llu 3 0",
            page, page, prsnt, page, page, prsnt);
-  /* ti_on_presentation_load: the pictures, top corners (a mesh's corner at
-   * its position is its top right; 1000 = the screen's width) */
+  /* ti_on_presentation_load: the pictures, top corners. g_buttons_lb / rb
+   * are 0.367 x 0.239 from their bottom left corner, up and right; at size
+   * 160 (1000 = the screen's width) that is 59 x 38. They are made first,
+   * before the presentation's own overlays: made last, they were taken into
+   * the gamepad's walk over the banners and broke it. */
   char load[512];
   unsigned long long lb = TAG(20, nmesh), rb = TAG(20, nmesh + 1);
   snprintf(load, sizeof load,
-           " 911 2 %llu %llu 729 2 1 80 730 2 1 738 926 2 %llu 1 729 2 1 160 730 2 1 160 925 2 %llu 1"
-           " 911 2 %llu %llu 729 2 1 980 730 2 1 738 926 2 %llu 1 729 2 1 160 730 2 1 160 925 2 %llu 1",
+           "911 2 %llu %llu 729 2 1 15 730 2 1 697 926 2 %llu 1 729 2 1 160 730 2 1 160 925 2 %llu 1"
+           " 911 2 %llu %llu 729 2 1 926 730 2 1 697 926 2 %llu 1 729 2 1 160 730 2 1 160 925 2 %llu 1 ",
            REG0, lb, REG0, REG0, REG0, rb, REG0, REG0);
   put(&po, p, l1 - p);
-  if (more_ops(&po, l1, l2 - 1 - l1, 14, load))
+  if (more_ops_at(&po, l1, l2 - 1 - l1, 14, load, 1))
     goto out;
   puts_(&po, "\n");
   put(&po, l2, l3 - l2);
