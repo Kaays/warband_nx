@@ -34,7 +34,7 @@ FPS counter (through SaltyNX).
     <td width="50%"><img src="docs/screenshots/05_controls_tab.jpg" alt="Controls tab"><br><sub><i>Options &gt; Controls</i>: the Switch Lite, in the game's language</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/screenshots/04_custom_battle.jpg" alt="Custom battle"><br><sub>Custom battle setup, R / L for the tabs</sub></td>
+    <td><img src="docs/screenshots/04_custom_battle.jpg" alt="Custom battle"><br><sub>Custom battle setup</sub></td>
     <td><img src="docs/screenshots/06_banner_selection.jpg" alt="Banner selection"><br><sub>Banner choice: L / R change the page</sub></td>
   </tr>
   <tr>
